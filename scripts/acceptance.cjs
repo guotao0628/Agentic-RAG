@@ -6,6 +6,22 @@ const root = process.env.BUILD_DIR || 'dist';
 const rows = require('../src/data/toc.json'),
   files = require('../src/data/files.json');
 assert.equal(rows.length, 344);
+// Independent fingerprint of the checked print TOC, including every page.
+const verifyToc = (rows) =>
+  assert.equal(
+    require('node:crypto')
+      .createHash('sha256')
+      .update(JSON.stringify(rows))
+      .digest('hex'),
+    '81a1d9fed2822c3f7b1c5ad7f8df6138c2fce43867646af2e7dc590936ebc860',
+    'Print contents changed. Verify against the book before updating the fixture.',
+  );
+verifyToc(rows);
+assert.throws(
+  () => verifyToc(rows.map(([k, t, p]) => [k, t, k === '8.8' ? p + 1 : p])),
+  /Print contents changed/,
+);
+
 assert.equal(files.flat().length, 28);
 const nums = new Map();
 for (const [k, title, page] of rows) {
@@ -27,7 +43,11 @@ if (!process.env.LIVE) {
     assert(html.includes('href="' + link + '"'), link);
     assert(html.includes('hreflang="en"') && html.includes('og:image'));
     assert(html.includes('mailto:guotao3s@163.com'));
-    assert(html.includes(path.startsWith('en/') ? 'Maintainer · Guo Tao' : '维护者：郭涛'));
+    assert(
+      html.includes(
+        path.startsWith('en/') ? 'Maintainer · Guo Tao' : '维护者：郭涛',
+      ),
+    );
     assert(!/D:\\Workbook|C:\\Users|github_pat_/.test(html));
     for (const [, href] of html.matchAll(
       /(?:href|src)="\/Agentic-RAG\/([^"#?]*)/g,
@@ -61,7 +81,10 @@ if (!process.env.LIVE) {
         timeout: 45000,
       });
       assert.equal(r.status(), 200);
-      assert.equal(await p.locator('footer .contact a').getAttribute('href'), 'mailto:guotao3s@163.com');
+      assert.equal(
+        await p.locator('footer .contact a').getAttribute('href'),
+        'mailto:guotao3s@163.com',
+      );
       await p.waitForSelector('astro-island:not([ssr])', { state: 'attached' });
     }
     async function width(w) {
@@ -88,7 +111,7 @@ if (!process.env.LIVE) {
         await width(lang ? 390 : 1366);
         await p.screenshot({
           path:
-            'tmp/v6-' +
+            'tmp/v9-' +
             (lang ? 'en' : 'zh') +
             (path.replaceAll('/', '') || 'home') +
             '.png',
@@ -103,7 +126,7 @@ if (!process.env.LIVE) {
           assert.equal(await p.locator('.flow').count(), 4);
           for (let i = 0; i < 6; i++) {
             await p.locator('.tabs a').nth(i).click();
-            for (let j = 0; j < 5; j++) {
+            for (let j = 0; j < (i === 4 ? 6 : 5); j++) {
               const a = p.locator('.diagram a').nth(j);
               await a.click();
               await p.waitForFunction(

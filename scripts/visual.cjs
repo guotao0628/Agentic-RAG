@@ -2,7 +2,10 @@ require('fs').mkdirSync('tmp', { recursive: true });
 const { chromium } = require('playwright'),
   assert = require('assert/strict');
 (async () => {
-  const b = await chromium.launch({ channel: 'msedge', headless: true });
+  const b = await chromium.launch({
+    channel: process.env.BROWSER || 'msedge',
+    headless: true,
+  });
   try {
     let p = await b.newPage({ reducedMotion: 'reduce' }),
       errors = [];
@@ -46,7 +49,10 @@ const { chromium } = require('playwright'),
       await p.locator('nav a').last().click();
       assert.equal(await p.locator('nav').isVisible(), false);
       await p.locator('summary').first().click();
-      assert.equal(await p.locator('footer .contact a').getAttribute('href'), 'mailto:guotao3s@163.com');
+      assert.equal(
+        await p.locator('footer .contact a').getAttribute('href'),
+        'mailto:guotao3s@163.com',
+      );
       await p.locator('footer a[href="#top"]').click();
       await p.waitForFunction(() => window.scrollY === 0);
     }

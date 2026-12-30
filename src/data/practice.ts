@@ -1,0 +1,117 @@
+// Each example pairs a checkable input with an expected observation.
+export const practice = [
+  [
+    '手册旧版写 5 天，新版写 7 天。问“当前处理时限是多少”，先只给旧版，再补入新版。',
+    'A manual changes the processing time from five to seven days. Ask about the current limit before and after adding the revision.',
+    '先标出两个生效日。只看到旧版时无法确认现行时限，补入生效的新版后才能引用 7 天。',
+    'Compare effective dates. Only the current revision supports seven days. Older evidence alone leaves the question open.',
+  ],
+  [
+    '用 A“周三闭馆”和 B“周六九点开馆”回答“周六几点开门”。记录原问题、候选编号和引用，再移除 B。',
+    'Use A “Closed Wednesday” and B “Opens Saturday at nine”. Ask for Saturday hours, log candidates and citations, then remove B.',
+    '先应得到“九点 [B]”。移除后应说明依据不足。若 B 未召回，查索引和检索。若 B 在上下文却答错，查提示与生成。',
+    'Expect “Nine [B]”, then insufficient evidence. A missing B points to indexing or retrieval. A wrong answer with B present calls for inspecting the prompt and generation.',
+  ],
+  [
+    '把同一条活动公告放进网页与月报，网页后来修改了地点。哪一条能回答今天的安排？',
+    'A monthly report and a web notice describe the same event. Only the notice reflects a venue change. Which applies today?',
+    '同时保存来源、适用日期与采集时间。采集较晚的月报也可能引用旧地点。',
+    'Retain origin, effective date and capture time. Even a later crawl can return an older venue.',
+  ],
+  [
+    '把带页码的三段材料送入索引。任选一句回答，从引文反查原页。',
+    'Index three passages with page labels. Trace one sentence in the answer to the printed page.',
+    '沿答案、候选块、原页倒查同一编号。若候选已没有页码，先修复入库映射。',
+    'Match IDs across answer, retrieved chunk and page. Missing page labels on candidates indicate an ingestion problem.',
+  ],
+  [
+    '准备公开和内部两份虚构目录。访客检索与两份都相关的词。',
+    'Use public and staff-only mock catalogs. Run a guest query relevant to both.',
+    '检查候选列表和引用，内部条目应在构造上下文前排除。只隐藏最终文字仍会暴露中间结果。',
+    'Inspect candidates and citations. Exclude private items before context assembly. Hiding the final text leaves intermediate results exposed.',
+  ],
+  [
+    '在界面依次提交空白、无匹配问题和有效问题。记录每次来源区的内容。',
+    'Submit blank, unmatched and valid requests. Inspect the sources panel each time.',
+    '空白应提示补充，无匹配应说明证据不足。新回答不得残留上一轮引用。',
+    'Prompt for blank input, explain missing evidence and remove stale citations on every new answer.',
+  ],
+  [
+    '将“退货流程”“怎样退回商品”“发票抬头”分别编码，记录模型版本、维度和前两名。',
+    'Embed “returns process”, “how to send goods back” and “invoice title”. Log model, dimension and top two matches.',
+    '检查查询与索引是否共用编码配置。先排除维度或版本不一致，再讨论近邻是否合理。',
+    'Check the query and index encoders first. Resolve version and dimension mismatches before judging neighbors.',
+  ],
+  [
+    '查询“X17 怎么退货”。A 含 X17 但只谈发货，B 解释一般退货，C 说明 X17 退货。比较关键词、向量与融合前三名。',
+    'For “return X17”, compare keyword, vector and fused rankings. A covers X17 shipping, B general returns and C X17 returns.',
+    '把 C 设为目标，记录各方案首个相关名次。若只命中 A，检查型号权重。若只命中 B，检查编号分词与过滤。',
+    'Log the rank of C. If A dominates, review identifier weight. If B dominates, check tokenization and filters for X17.',
+  ],
+  [
+    '三次查询中两次召回正确段落，其中一次生成了错误数字。分别统计检索和回答。',
+    'Three queries retrieve two relevant passages. One grounded input yields a wrong number. Score the stages separately.',
+    '证据命中率为 2/3。对这两次再看数字正确率为 1/2。另一次需要单独记录是否恰当拒答。',
+    'Evidence hit rate is 2/3. Numeric accuracy among hits is 1/2. Score abstention on the miss separately.',
+  ],
+  [
+    '固定文档库和模型，仅把检索条数从 1 调到 3。对照输出的候选编号和上下文长度。',
+    'Hold the store and model fixed. Change retrieval depth from one to three. Compare IDs and context length.',
+    '保留相同查询集与排序条件。新增候选可能补全证据，也可能挤掉重要上下文。',
+    'Keep queries and ordering fixed. Extra candidates may supply evidence or displace useful context.',
+  ],
+  [
+    '加载“表 2　产量（吨）”及下一行“甲厂 12”。按标题分块，再要求解析器输出来源、数值和单位。',
+    'Load “Table 2. Output (tonnes)” and the row “Plant A 12”. Split by heading and parse source, value and unit.',
+    '加载器保留文件与页码，切分器将表头带入行块，解析器遇到缺失单位应报缺项。',
+    'Preserve file and page during loading, attach headers to row chunks and flag missing units in the parser.',
+  ],
+  [
+    '问“两个园区都开门吗”。初次只查到甲园，允许再调用工具一次。写下第二次查询和停止条件。',
+    'Ask if both parks are open. Only A appears on the first call. Allow one more tool call. Specify the next query and stop condition.',
+    '第二次只查乙园。两份证据齐全即回答，次数用尽仍缺乙园则标出未知，避免反复调用。',
+    'Target B next. Answer when both facts are supported. If the budget expires, mark B unknown and stop.',
+  ],
+  [
+    '把“甲公司发行债券乙”写成三元组，区分类名与实例。',
+    'Encode “Company A issues Bond B” as a triple. Distinguish classes from instances.',
+    '甲是公司实例，乙是债券实例。沿发行关系应从甲到乙，反向查询需要相应的逆关系。',
+    'A is a company instance and B a bond instance. Issuance runs from A to B. Reverse traversal must respect direction.',
+  ],
+  [
+    '甲供货给乙，乙属于集团丙。只保留第二条关系，再问甲和丙如何关联。',
+    'A supplies B and B belongs to C. Remove the first edge. Can you still connect A to C?',
+    '完整路径需要两条来源。缺第一条时无法证明这条路径，也不能推断甲直接供货给丙。',
+    'Both edges need provenance. A missing edge breaks this path. Even the full path does not establish direct supply to C.',
+  ],
+  [
+    '缓存“周一闭馆吗”。分别输入同日改写、改问周二，以及过期后的原问题。',
+    'Cache “Closed Monday?”. Try a same-day paraphrase, a Tuesday variant and the original after expiry.',
+    '范围和版本一致时，同日改写通过验证可复用。日期变化须重查，过期条目应先清除。分别记录误复用与未命中。',
+    'With matching scope and version, validate the paraphrase before reuse. Recheck Tuesday and remove expired entries. Track false reuse separately from misses.',
+  ],
+  [
+    '为“当前任务、上次失败、常用单位、先查来源”四张卡片选择记忆类型。',
+    'Classify four cards covering the active task, a past failure, preferred units and a source-check rule.',
+    '依次对应工作、情景、语义和程序性记忆。先界定作用范围，再决定跨会话保存什么。',
+    'They map to working, episodic, semantic and procedural memory. Define scope before choosing what persists.',
+  ],
+  [
+    '用户先选公斤，随后明确改成克。开启新会话并查询默认单位。',
+    'A user switches from kilograms to grams. Ask for the default unit in a new session.',
+    '当前偏好应为克。历史记录保留更正顺序，召回时避免把过时偏好当作当前事实。',
+    'Expect grams. Keep the correction timeline and distinguish past preferences from current facts.',
+  ],
+  [
+    '把“回答要附页码”加入流程。用有页码的书页和没有页码的网页各测一次。',
+    'Add a page citation rule. Test a numbered book page and an unpaginated website.',
+    '纸书给页码，网页给链接和标题。若出现编造的页码，收窄规则适用条件再复测。',
+    'Cite the book page and use a URL and heading for the web. Invented pages call for a narrower rule and a retest.',
+  ],
+  [
+    '用虚构账户回放三轮会话。用户更正偏好后，第三轮仍能检索到旧记录。分别关闭情景召回和规则更新。',
+    'Replay three turns on a fictional account. After a preference correction, the older record still appears. Disable episodic recall and rule updates in separate trials.',
+    '比较最终采用的偏好、引用时间与工具次数。若移除历史后纠正生效，优先查冲突裁决。若多组都失败，复查写入。',
+    'Compare applied preference, citation times and tool calls. Improvement after removing history suggests a conflict-resolution issue. Persistent failure calls for inspecting writes.',
+  ],
+] as const;

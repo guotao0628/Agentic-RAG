@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue';
-import { topics } from '../data/topics';
+import { topics, related } from '../data/topics';
 import { chapters } from '../data/book';
 const { en, home } = defineProps<{ en: boolean; home: string }>();
 const l = en ? 1 : 0;
@@ -54,7 +54,10 @@ function jump() {
 function sync() {
   const [a, b] = location.hash.slice(1).split('-').map(Number);
   tab.value = topics[a - 1] ? a - 1 : 0;
-  step.value = b > 0 && b <= 5 && Number.isInteger(b) ? b - 1 : 0;
+  step.value =
+    b > 0 && b <= topics[tab.value].nodes.length && Number.isInteger(b)
+      ? b - 1
+      : 0;
 }
 onMounted(() => {
   sync();
@@ -64,29 +67,38 @@ onUnmounted(() => window.removeEventListener('hashchange', sync));
 const topic = computed(() => topics[tab.value]),
   node = computed(() => topic.value.nodes[step.value]);
 const coords = computed(() =>
-  tab.value === 1
+  tab.value === 4
     ? [
-        [12, 50],
-        [37, 19],
-        [37, 81],
-        [63, 50],
-        [88, 50],
+        [13, 22],
+        [50, 22],
+        [87, 22],
+        [50, 78],
+        [13, 78],
+        [87, 78],
       ]
-    : tab.value === 5
+    : tab.value === 1
       ? [
-          [13, 50],
-          [50, 15],
-          [50, 50],
-          [50, 85],
-          [87, 50],
+          [12, 50],
+          [37, 19],
+          [37, 81],
+          [63, 50],
+          [88, 50],
         ]
-      : [
-          [13, 22],
-          [50, 22],
-          [87, 22],
-          [87, 78],
-          [50, 78],
-        ],
+      : tab.value === 5
+        ? [
+            [13, 50],
+            [50, 15],
+            [50, 50],
+            [50, 85],
+            [87, 50],
+          ]
+        : [
+            [13, 22],
+            [50, 22],
+            [87, 22],
+            [87, 78],
+            [50, 78],
+          ],
 );
 function line(a: number, b: number) {
   const [x, y] = coords.value[a],
@@ -134,6 +146,20 @@ function line(a: number, b: number) {
           marker-end="url(#arrowhead)"
         />
       </svg>
+      <template v-if="tab === 4">
+        <span class="branch" style="top: 50%; left: 13%">{{
+          en ? 'Expire' : '失效'
+        }}</span>
+        <span class="branch" style="top: 50%; left: 50%">{{
+          en ? 'Miss' : '未命中'
+        }}</span>
+        <span class="branch" style="top: 50%; left: 68.5%">{{
+          en ? 'Fail' : '失败'
+        }}</span>
+        <span class="branch" style="top: 50%; left: 87%">{{
+          en ? 'Valid' : '通过'
+        }}</span>
+      </template>
       <a
         v-for="(s, i) in topic.nodes"
         :key="i"
@@ -144,7 +170,7 @@ function line(a: number, b: number) {
         >{{ s[l] }}</a
       >
     </div>
-    <aside>
+    <aside aria-live="polite">
       <small>{{ topic.title[l] }} / 0{{ step + 1 }}</small>
       <h2>{{ node[l] }}</h2>
       <p>{{ node[3 + l] }}</p>
@@ -156,6 +182,39 @@ function line(a: number, b: number) {
       >
     </aside>
   </div>
+  <section v-if="tab === 4" class="case cache">
+    <h3>
+      {{ en ? 'Which path does the request take?' : '本次查询走哪条路径？' }}
+    </h3>
+    <p>
+      {{
+        en
+          ? 'A hit must pass validation. A miss or a failed check triggers retrieval, generation and a verified write. Expiration and eviction run separately.'
+          : '相似度达标后还要验证。未命中或验证失败时重新检索、生成，经核实再写回。过期和淘汰属于独立的生命周期策略。'
+      }}
+    </p>
+    <a href="#5-6" @click="jump"
+      >01 → 02 → 03 → 06　{{
+        en
+          ? 'Paraphrase, same date and access scope, current source. Reuse.'
+          : '同义改写，日期、权限一致且来源有效，直接复用。'
+      }}</a
+    >
+    <a href="#5-4" @click="jump"
+      >01 → 02 → 03 → 04　{{
+        en
+          ? 'Date changed. Reject the match and fetch fresh evidence.'
+          : '日期变化，近义候选验证失败，重新检索。'
+      }}</a
+    >
+    <a href="#5-5" @click="jump"
+      >05 → 01 → 02 → 04　{{
+        en
+          ? 'Expired entry removed. A miss leads to a refill.'
+          : '缓存到期，清除旧条目。新查询未命中，重新生成并写回。'
+      }}</a
+    >
+  </section>
   <details class="architecture" open>
     <summary>
       {{
@@ -177,7 +236,9 @@ function line(a: number, b: number) {
   <h3>{{ en ? 'Chapter connections' : '章节关联' }}</h3>
   <div class="connections">
     <a
-      v-for="n in [...new Set(topic.nodes.map((s) => s[2]))]"
+      v-for="n in [
+        ...new Set([...topic.nodes.map((s) => s[2]), ...related(tab)]),
+      ]"
       :key="n"
       :href="home + 'reader/' + n + '/'"
       >{{ n }} · {{ chapters[n - 1][1 + l] }}</a

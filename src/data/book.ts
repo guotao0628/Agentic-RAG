@@ -74,8 +74,8 @@ export const chapters = [
     187,
     '利用 LangChain 释放 RAG 潜能',
     'Advanced RAG with LangChain',
-    '比较不同检索策略怎样影响送入模型的上下文。',
-    'Examine how retrieval strategies change the context sent to the model.',
+    '比较文档加载、结构化切分和输出解析，检查标题、单位及来源是否保留。',
+    'Compare document loaders, structured text splitters and output parsers. Check that headings, units and sources survive.',
   ],
   [
     205,

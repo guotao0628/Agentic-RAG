@@ -1,30 +1,20 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { onMounted, onUnmounted } from 'vue';
+import { ref } from 'vue';
 import { papers } from '../data/papers';
 import { topics } from '../data/topics';
-const { home, en } = defineProps<{ home: string; en: boolean }>();
+import type { Library } from '../library';
+const { home, en, library } = defineProps<{
+  home: string;
+  en: boolean;
+  library: Library;
+}>();
 const l = en ? 1 : 0;
-const watched = ref<string[]>([]),
-  only = ref(false),
-  status = ref<Record<string, string>>({}),
-  warning = ref(false);
-onMounted(() => {
-  try {
-    const v = JSON.parse(localStorage.getItem('rag-watch') || '[]');
-    if (Array.isArray(v)) watched.value = v;
-  } catch {
-    warning.value = true;
-  }
-});
+const { watched } = library;
+const only = ref(false),
+  status = ref<Record<string, string>>({});
 function watchPaper(id: string) {
-  watched.value = watched.value.includes(id)
-    ? watched.value.filter((x) => x !== id)
-    : [...watched.value, id];
-  try {
-    localStorage.setItem('rag-watch', JSON.stringify(watched.value));
-  } catch {
-    warning.value = true;
-  }
+  library.flip('watch:' + id);
 }
 async function refresh(repo: string) {
   status.value[repo] = '…';
@@ -47,12 +37,19 @@ async function refresh(repo: string) {
       : '暂时无法查询，请查看下方提交记录。';
   }
 }
+function reset() {
+  only.value = false;
+}
+onMounted(() => window.addEventListener('reset-filters', reset));
+onUnmounted(() => window.removeEventListener('reset-filters', reset));
 </script>
 <template>
   <div class="tabs">
     <button @click="only = false" :aria-pressed="!only">
-      {{ en ? 'All topics' : '全部专题' }}</button
-    ><button @click="only = true" :aria-pressed="only">
+      {{ en ? 'All topics' : '全部专题' }}</button><button
+      @click="only = true"
+      :aria-pressed="only"
+    >
       {{ en ? 'Watchlist' : '我的关注' }} · {{ watched.length }}</button
     ><a
       href="https://arxiv.org/search/?query=agentic+retrieval+augmented+generation&searchtype=all&order=-announced_date_first&size=50"
@@ -61,13 +58,7 @@ async function refresh(repo: string) {
       >{{ en ? 'Latest papers on arXiv' : 'arXiv 最新论文' }} ↗</a
     >
   </div>
-  <p v-if="warning">
-    {{
-      en
-        ? 'Local storage unavailable'
-        : '浏览器存储不可用，关注仅在本页面有效。'
-    }}
-  </p>
+
   <p v-if="only && !watched.length">
     {{
       en
@@ -100,6 +91,10 @@ async function refresh(repo: string) {
           }}
         </button>
       </div>
+      <small
+        >arXiv · 20{{ g.paper.slice(0, 2) }}.{{ g.paper.slice(2, 4) }} ·
+        {{ en ? 'First posted' : '首次提交' }}</small
+      >
       <h3>{{ g.headline[l] }}</h3>
       <p>{{ g.body[l] }}</p>
       <a
@@ -109,7 +104,7 @@ async function refresh(repo: string) {
         rel="noopener"
         >{{ g.name }} ↗</a
       >
-      <div class="project">
+      <div class="project" :id="'repo' + (i + 1)">
         <a :href="'https://github.com/' + g.repo" target="_blank" rel="noopener"
           >{{ g.repo }} ↗</a
         >
@@ -117,6 +112,9 @@ async function refresh(repo: string) {
           {{ en ? 'Check latest commit' : '查询最新提交' }}
         </button>
       </div>
+      <a class="jump" :href="'https://github.com/' + g.repo + '/releases'"
+        >{{ en ? 'Release history' : '版本发布记录' }} ↗</a
+      >
       <p role="status">{{ status[g.repo] }}</p>
       <a
         class="accent"
@@ -137,6 +135,7 @@ async function refresh(repo: string) {
   </p>
   <div
     class="literature"
+    :id="'arxiv-' + id"
     v-for="[id, title, n, zh, eng] in papers"
     :key="id"
     v-show="!only || watched.includes(id)"

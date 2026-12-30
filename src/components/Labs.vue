@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onMounted, onUnmounted } from 'vue';
+import { numberOf, matches, platform } from '../search';
+import { practice } from '../data/practice';
+import { ref, computed } from 'vue';
 import { lessons } from '../data/lessons';
 import { chapterDir, codeRoot, hasFiles } from '../data/site';
 import { chapters } from '../data/book';
@@ -7,8 +10,43 @@ import files from '../data/files.json';
 const { en, home } = defineProps<{ en: boolean; home: string }>();
 const win = ref(true),
   query = ref('');
+const found = computed(() =>
+  lessons.map((r, i) => {
+    const id = numberOf(query.value);
+    return id !== null
+      ? id === i + 1
+      : matches(
+          query.value,
+          platform(i),
+          ...chapters[i].slice(1).map(String),
+          ...r,
+          ...files[i],
+        );
+  }),
+);
+function reset() {
+  query.value = '';
+}
+onMounted(() => window.addEventListener('reset-filters', reset));
+onUnmounted(() => window.removeEventListener('reset-filters', reset));
 </script>
 <template>
+  <div class="lab-search">
+    <input
+      class="find"
+      type="search"
+      v-model="query"
+      :aria-label="en ? 'Filter labs' : '筛选实验'"
+      :placeholder="en ? 'Chapter, tool or file' : '章号、工具或文件名'"
+    />
+    <span role="status">{{ found.filter(Boolean).length }} / 19</span>
+    <button class="btn" @click="query = ''" v-if="query">
+      {{ en ? 'Clear' : '清除' }}
+    </button>
+  </div>
+  <a class="jump" href="#experiments"
+    >{{ en ? 'Skip setup' : '跳过环境配置，查看实验' }} ↓</a
+  >
   <div class="setup">
     <div>
       <h3>{{ en ? 'Prepare an isolated notebook' : '准备独立的实验环境' }}</h3>
@@ -66,24 +104,13 @@ python -m notebook</pre>
       ><a href="https://neo4j.com/docs/">Neo4j ↗</a>
     </div>
   </details>
-  <input
-    class="find"
-    type="search"
-    v-model="query"
-    :placeholder="
-      en ? 'Find a chapter, tool or file' : '检索章节、工具或文件名'
-    "
-  />
+  <div id="experiments"></div>
   <article
     v-for="(r, i) in lessons"
     :key="i"
     :id="'lab' + (i + 1)"
     class="lab"
-    v-show="
-      (chapters[i].join(' ') + r.join(' ') + files[i].join(' '))
-        .toLowerCase()
-        .includes(query.toLowerCase().trim()) || String(i + 1) === query
-    "
+    v-show="found[i]"
   >
     <small
       >{{ en ? 'CHAPTER' : '第' }} {{ i + 1 }} {{ en ? '' : '章' }} ·
@@ -99,9 +126,22 @@ python -m notebook</pre>
     >
     <h3>{{ chapters[i][en ? 2 : 1] }}</h3>
     <p>{{ r[en ? 5 : 4] }}</p>
+    <details>
+      <summary>
+        {{ en ? 'Test case and expected behavior' : '示例输入与预期表现' }}
+      </summary>
+      <p>{{ practice[i][en ? 1 : 0] }}</p>
+      <p>{{ practice[i][en ? 3 : 2] }}</p>
+      <p v-if="files[i].length">
+        {{
+          en
+            ? 'Files pinned to Packt 38f6c4a. Check requirements locally before running. Hosted APIs may incur costs.'
+            : '资料固定在 Packt 38f6c4a 版本。运行前检查本机依赖，外部 API 可能收费。'
+        }}
+      </p>
+    </details>
     <p>
-      <b>{{ en ? 'Check · ' : '验收 · ' }}</b
-      >{{ r[en ? 7 : 6] }}
+      <b>{{ en ? 'Check · ' : '验收 · ' }}</b>{{ r[en ? 7 : 6] }}
     </p>
     <div class="connections">
       <a :href="home + 'reader/' + (i + 1) + '/'"

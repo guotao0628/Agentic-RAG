@@ -7,7 +7,9 @@ import Labs from './Labs.vue';
 import Reader from './Reader.vue';
 import Frontier from './Frontier.vue';
 import Outline from './Outline.vue';
-import { rows, labels } from '../data/site';
+import { find, highlight } from '../search';
+import { useLibrary } from '../library';
+import { labels } from '../data/site';
 import { version } from '../../package.json';
 const { en, base, page, n } = defineProps<{
   en: boolean;
@@ -99,8 +101,12 @@ const active = ref(page || 'home'),
   query = ref(''),
   track = ref(-1),
   opened = ref(0);
-const read = ref<number[]>([]),
-  modal = ref<HTMLDialogElement>(),
+const library = useLibrary(n);
+const { read, failed } = library;
+const suffix = ref(''),
+  zoom = ref(false);
+const route = computed(() => (track.value < 0 ? '' : '?track=' + track.value));
+const modal = ref<HTMLDialogElement>(),
   input = ref<HTMLInputElement>(),
   cover = ref<HTMLDialogElement>();
 const list = chapters.map(([page, zh, eng, cn, desc], i) => ({
@@ -108,29 +114,17 @@ const list = chapters.map(([page, zh, eng, cn, desc], i) => ({
   page,
   title: t(zh, eng),
   desc: t(cn, desc),
-  key: [zh, eng, cn, desc, ...rows(i + 1).map((r) => r[0] + ' ' + r[1])]
-    .join(' ')
-    .toLowerCase(),
 }));
 const visible = computed(() =>
   track.value < 0 ? list : tracks[track.value][4].map((n) => list[n - 1]),
 );
-const results = computed(() =>
-  list.filter((c) =>
-    query.value
-      .toLowerCase()
-      .trim()
-      .split(/\s+/)
-      .every((w) => c.key.includes(w) || String(c.n) === w),
-  ),
-);
-function toggle(n: number) {
-  read.value = read.value.includes(n)
-    ? read.value.filter((x) => x !== n)
-    : [...read.value, n];
-  try {
-    localStorage.setItem('rag-read', JSON.stringify(read.value));
-  } catch {}
+const results = computed(() => find(query.value, en));
+function toggle(id: number) {
+  library.flip('read:' + id);
+}
+function enlarge() {
+  zoom.value = true;
+  cover.value?.showModal();
 }
 function theme() {
   dark.value = !dark.value;
@@ -156,16 +150,47 @@ function keys(e: KeyboardEvent) {
     search();
   }
 }
-async function select(n: number) {
+function follow(href: string) {
   modal.value?.close();
-  if (page) {
-    location.href = home + '#ch' + n;
+  if (page || !href.startsWith('#')) {
+    const dest = new URL(home + href, location.href);
+    if (page && dest.pathname === location.pathname && page !== 'map') {
+      window.dispatchEvent(new Event('reset-filters'));
+      nextTick(() => {
+        location.assign(dest.href);
+        document.getElementById(dest.hash.slice(1))?.scrollIntoView();
+      });
+    } else location.assign(dest.href);
     return;
   }
-  track.value = -1;
-  opened.value = n;
+  history.pushState(null, '', home + href);
+  sync();
+}
+function select(id: number) {
+  follow('#ch' + id);
+}
+async function sync() {
+  suffix.value = location.search + location.hash;
+  const path = new URLSearchParams(location.search).get('track');
+  track.value = path && /^[012]$/.test(path) ? Number(path) : -1;
+  if (page) return;
+  const anchor = location.hash.slice(1);
+  const match = anchor.match(/^(?:ch|sec-)([0-9]+)/);
+  if (match) {
+    const id = Number(match[1]);
+    if (!visible.value.some((c) => c.n === id)) track.value = -1;
+    opened.value = id;
+  } else if (anchor === 'contents')
+    opened.value = track.value < 0 ? 0 : tracks[track.value][4][0];
+  else return;
   await nextTick();
-  document.getElementById('ch' + n)?.scrollIntoView({ block: 'start' });
+  const row = document.getElementById(anchor);
+  if (row?.matches('li')) row.focus({ preventScroll: true });
+  else row?.querySelector('button')?.focus({ preventScroll: true });
+  row?.scrollIntoView({
+    block: anchor.startsWith('sec-') ? 'center' : 'start',
+    behavior: 'instant',
+  });
 }
 function scroll() {
   if (page) return;
@@ -185,28 +210,41 @@ function scroll() {
 }
 onMounted(() => {
   dark.value = document.documentElement.dataset.theme === 'dark';
-  try {
-    const stored = JSON.parse(localStorage.getItem('rag-read') || '[]');
-    if (Array.isArray(stored))
-      read.value = list.filter((x) => stored.includes(x.n)).map((x) => x.n);
-  } catch {}
   window.addEventListener('keydown', keys);
   window.addEventListener('scroll', scroll);
+  window.addEventListener('popstate', sync);
+  window.addEventListener('hashchange', sync);
+  sync();
   scroll();
-  if (!page && /^#ch([1-9]|1[0-9])$/.test(location.hash))
-    select(Number(location.hash.slice(3)));
 });
 onUnmounted(() => {
   window.removeEventListener('keydown', keys);
   window.removeEventListener('scroll', scroll);
+  window.removeEventListener('popstate', sync);
+  window.removeEventListener('hashchange', sync);
 });
 function chooseTrack(j: number) {
-  track.value = j;
-  opened.value = tracks[j][4][0];
+  history.pushState(
+    null,
+    '',
+    home + (j < 0 ? '' : '?track=' + j) + '#contents',
+  );
+  sync();
 }
 </script>
 <template>
   <div id="top"></div>
+  <a class="skip" href="#main">{{ t('跳到正文', 'Skip to content') }}</a>
+  <div class="failure" role="alert" v-if="failed">
+    {{
+      t(
+        '本地读写异常，部分记录可能未保存。请先导出备份。',
+        'Storage error. Changes may be unsaved. Export a copy.',
+      )
+    }}
+    <button @click="library.retry">{{ t('重试', 'Retry') }}</button>
+    <button @click="library.download">{{ t('导出', 'Export') }}</button>
+  </div>
   <header>
     <div class="wrap bar">
       <a class="brand" :href="home" @click="menu = false"
@@ -226,7 +264,9 @@ function chooseTrack(j: number) {
         <button :aria-label="t('搜索章节', 'Search')" @click="search">
           <Icon name="search" />
         </button>
-        <a :href="alternate"><Icon name="globe" />{{ t('EN', '中文') }}</a>
+        <a :href="alternate + suffix"
+          ><Icon name="globe" />{{ t('EN', '中文') }}</a
+        >
         <button :aria-label="t('切换明暗主题', 'Toggle theme')" @click="theme">
           <Icon :name="dark ? 'sun' : 'moon'" />
         </button>
@@ -241,7 +281,7 @@ function chooseTrack(j: number) {
       </div>
     </div>
   </header>
-  <main v-if="page" class="learning">
+  <main id="main" tabindex="-1" v-if="page" class="learning">
     <div class="banner">
       <div class="wrap">
         <div class="crumb">
@@ -266,18 +306,25 @@ function chooseTrack(j: number) {
     <div class="wrap workspace">
       <Atlas v-if="page === 'map'" :home="home" :en="en" />
       <Labs v-if="page === 'labs'" :home="home" :en="en" />
-      <Frontier v-if="page === 'frontier'" :home="home" :en="en" />
+      <Frontier
+        :library="library"
+        v-if="page === 'frontier'"
+        :home="home"
+        :en="en"
+      />
       <Reader
         v-if="page === 'reader'"
         :n="n"
         :home="home"
         :en="en"
         :read="read"
+        :library="library"
+        :track="track"
         @toggle="toggle"
       />
     </div>
   </main>
-  <main v-else>
+  <main id="main" tabindex="-1" v-else>
     <section id="home" class="hero">
       <div class="wrap grid">
         <div class="intro">
@@ -311,7 +358,7 @@ function chooseTrack(j: number) {
             ><a class="btn" href="#resources"
               ><Icon name="code" />{{ t('配套代码', 'Get code') }}</a
             >
-            <a class="jump buy" href="#buy"
+            <a class="btn buy" href="#buy"
               >{{ t('购书信息', 'Find book') }} ↗</a
             >
           </div>
@@ -328,7 +375,7 @@ function chooseTrack(j: number) {
           <div class="orbit second"><i /><i /></div>
           <button
             class="book"
-            @click="cover?.showModal()"
+            @click="enlarge()"
             :aria-label="t('查看封面大图', 'Enlarge cover')"
           >
             <span class="spine"
@@ -336,7 +383,11 @@ function chooseTrack(j: number) {
               ><b>清华大学出版社</b></span
             >
             <img
-              :src="base + 'cover.png'"
+              :src="base + 'cover-400.webp'"
+              :srcset="
+                base + 'cover-400.webp 400w, ' + base + 'cover-800.webp 800w'
+              "
+              sizes="(max-width: 600px) 230px, 360px"
               alt="Agentic RAG 与智能体开发（第2版）"
               fetchpriority="high"
             />
@@ -416,19 +467,41 @@ function chooseTrack(j: number) {
         <div class="row progress">
           {{ t('阅读进度', 'Read') }} {{ read.length }} / 19
           <progress max="19" :value="read.length"></progress
-          ><span>{{ t('保存在当前浏览器', 'Saved in this browser') }}</span>
+          ><span v-if="!failed">{{
+            t('保存在当前浏览器', 'Saved in this browser')
+          }}</span>
         </div>
         <div class="filters">
-          <button :class="{ on: track === -1 }" @click="track = -1">
+          <button
+            :class="{ on: track === -1 }"
+            :aria-pressed="track === -1"
+            @click="chooseTrack(-1)"
+          >
             {{ t('全部章节', 'All chapters') }}</button><button
             v-for="(r, j) in tracks"
             :key="j"
             :class="{ on: track === j }"
-            @click="track = j"
+            :aria-pressed="track === j"
+            @click="chooseTrack(j)"
           >
             {{ t(r[0], r[1]) }}
           </button>
         </div>
+        <p class="path-info" v-if="track >= 0">
+          {{ tracks[track][l] }} ·
+          {{ visible.filter((c) => read.includes(c.n)).length }} /
+          {{ visible.length }} ·
+          <a
+            :href="
+              home +
+              'reader/' +
+              (visible.find((c) => !read.includes(c.n)) || visible[0]).n +
+              '/' +
+              route
+            "
+            >{{ t('按路线继续', 'Continue path') }} →</a
+          >
+        </p>
         <div class="toc">
           <article v-for="c in visible" :key="c.n" :id="'ch' + c.n">
             <button
@@ -444,7 +517,7 @@ function chooseTrack(j: number) {
             <div v-if="opened === c.n" class="detail">
               <p>{{ c.desc }}</p>
               <div class="connections">
-                <a :href="home + 'reader/' + c.n + '/'"
+                <a :href="home + 'reader/' + c.n + '/' + route"
                   >{{ t('在线导读', 'Read guide') }} →</a
                 ><a :href="home + 'labs/#lab' + c.n"
                   >{{ t('章节实验', 'Experiment') }} ↗</a
@@ -458,7 +531,7 @@ function chooseTrack(j: number) {
                     : t('标记为已读', 'Mark as read')
                 }}
               </button>
-              <Outline :n="c.n" />
+              <Outline :current="suffix.split('#')[1]" :n="c.n" />
             </div>
           </article>
         </div>
@@ -470,8 +543,8 @@ function chooseTrack(j: number) {
         <a
           v-for="(r, j) in tracks"
           :key="j"
-          href="#contents"
-          @click="chooseTrack(j)"
+          :href="'?track=' + j + '#contents'"
+          @click.prevent="chooseTrack(j)"
           ><small
             >0{{ j + 1 }} / {{ r[4].length }} {{ t('章', 'chapters') }}</small
           >
@@ -501,7 +574,7 @@ function chooseTrack(j: number) {
               target="_blank"
               rel="noopener"
               >{{ t('获取示例代码', 'Companion code') }}<Icon name="up" /></a
-            ><img :src="base + 'code.png'" width="94" alt="QR" />
+            ><img loading="lazy" :src="base + 'code.png'" width="94" alt="QR" />
           </div>
         </div>
         <div>
@@ -613,36 +686,54 @@ function chooseTrack(j: number) {
   </main>
   <footer>
     <div class="wrap row">
-      <span>Agentic RAG · v{{ version }} · {{ t('第 2 版', 'Second Edition') }}</span>
+      <span
+        >Agentic RAG · v{{ version }} ·
+        {{ t('第 2 版', 'Second Edition') }}</span
+      >
       <div class="contact">
         <span>{{ t('维护者：郭涛', 'Maintainer · Guo Tao') }}</span>
-        <span>{{ t('联系人：', 'Contact · ') }}<a href="mailto:guotao3s@163.com">guotao3s@163.com</a></span>
+        <span
+          >{{ t('联系人：', 'Contact · ')
+          }}<a href="mailto:guotao3s@163.com">guotao3s@163.com</a></span
+        >
       </div>
       <a href="#top">{{ t('返回顶部', 'Back to top') }} ↑</a>
     </div>
   </footer>
-  <dialog ref="modal" @click.self="modal?.close()">
+  <dialog
+    :aria-label="t('全站搜索', 'Site search')"
+    ref="modal"
+    @click.self="modal?.close()"
+  >
     <div class="search">
       <div class="row">
         <Icon name="search" /><input
           ref="input"
+          :aria-label="t('搜索', 'Search')"
           v-model="query"
           :placeholder="
-            t('搜索章节、技术或页内关键词', 'Search chapters or topics')
+            t('搜索章号、小节、文件、论文', 'Chapter, section, file or paper')
           "
-          @keydown.enter.prevent="results.length && select(results[0].n)"
+          @keydown.enter.prevent="results.length && follow(results[0].href)"
         /><button @click="modal?.close()" aria-label="Close">
           <Icon name="close" />
         </button>
       </div>
       <div class="results">
-        <button v-for="c in results" :key="c.n" @click="select(c.n)">
-          {{ c.n }} · {{ c.title }}<small>P. {{ c.page }}</small>
-        </button>
+        <template v-for="(c, index) in results" :key="c.href">
+          <h3 v-if="results[index - 1]?.type !== c.type">{{ c.type }}</h3>
+          <button @click="follow(c.href)">
+            <span
+              >{{ highlight(c.label, query)[0]
+              }}<mark>{{ highlight(c.label, query)[1] }}</mark
+              >{{ highlight(c.label, query)[2] }}</span
+            ><small>{{ c.info }}</small>
+          </button>
+        </template>
         <p v-if="!results.length">
           {{
             t(
-              '未找到章节，试试 Neo4j 或 LangMem。',
+              '未找到结果，试试 Neo4j 或 LangMem。',
               'No matches. Try Neo4j or LangMem.',
             )
           }}
@@ -650,8 +741,14 @@ function chooseTrack(j: number) {
       </div>
     </div>
   </dialog>
-  <dialog ref="cover" class="zoom" @click="cover?.close()">
+  <dialog
+    v-if="!page"
+    aria-label="Agentic RAG"
+    ref="cover"
+    class="zoom"
+    @click="cover?.close()"
+  >
     <button aria-label="Close"><Icon name="close" /></button
-    ><img :src="base + 'cover.png'" alt="Agentic RAG" />
+    ><img v-if="zoom" :src="base + 'cover.png'" alt="Agentic RAG" />
   </dialog>
 </template>

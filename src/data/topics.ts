@@ -243,25 +243,34 @@ export const topics = [
         'Are these questions equivalent?',
       ],
       [
-        '检索与填充',
+        '重查并写回',
         'Refill',
         15,
-        '哪些新答案可以写入？',
-        'Which answers can be stored?',
+        '未命中或验证失败时，重新检索和生成。核对依据后，哪些答案可以写回？',
+        'On a miss or failed check, retrieve and generate again. Which verified answers can be stored?',
       ],
       [
-        '失效与淘汰',
-        'Expire',
+        '生命周期',
+        'Lifecycle',
         15,
-        '源文件变化时哪些条目失效？',
-        'Which entries expire on a source change?',
+        '过期、源文件变化或容量淘汰时清理对应条目。哪些请求需重新检索？',
+        'Expire entries on timeout or source changes and evict as needed. Which requests now miss?',
+      ],
+      [
+        '直接复用',
+        'Reuse',
+        15,
+        '命中且验证通过，直接返回缓存回答及其来源。',
+        'On a valid hit, return the cached answer and its sources.',
       ],
     ],
     edges: [
       [0, 1],
       [1, 2],
       [2, 3],
-      [3, 4],
+      [1, 3],
+      [2, 5],
+      [4, 0],
     ],
     paper: '2310.11511',
     name: 'Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection',
@@ -332,3 +341,7 @@ export const topics = [
     ],
   },
 ] as const;
+
+export function related(i: number): number[] {
+  return [[1, 3, 5, 6, 10], [10], [5, 6], [], [], []][i];
+}

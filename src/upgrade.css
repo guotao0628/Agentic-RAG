@@ -1,0 +1,280 @@
+/* Controls shared by both languages and themes */
+.skip {
+  position: fixed;
+  left: 1rem;
+  top: -100px;
+  z-index: 100;
+  background: var(--bg);
+  padding: 12px;
+}
+.skip:focus {
+  top: 12px;
+}
+.failure {
+  position: sticky;
+  top: 0;
+  background: #ffe8cc;
+  color: #672900;
+  z-index: 50;
+  text-align: center;
+  padding: 6px 12px;
+}
+.failure button {
+  padding: 8px 12px;
+  text-decoration: underline;
+}
+.failure + header {
+  position: relative;
+}
+.tools button,
+.tools a,
+.tabs a,
+.tabs button,
+.shelf button,
+.papers button,
+.literature button {
+  min-height: 44px;
+  min-width: 44px;
+  justify-content: center;
+}
+.tools {
+  gap: 7px;
+}
+.tools button:first-child:after {
+  display: none;
+}
+:where(button, a, summary, textarea, input):focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+.intro .btn.buy {
+  padding: 0 16px;
+  background: var(--soft);
+  color: var(--blue);
+  border-color: transparent;
+}
+.results h3 {
+  font-size: 13px;
+  padding: 7px 10px;
+  background: var(--soft);
+  color: var(--muted);
+}
+.results button {
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.results small {
+  flex-shrink: 0;
+}
+.results button:focus-visible {
+  outline-offset: -3px;
+}
+mark {
+  background: #ffdfad;
+  color: #522400;
+}
+.outline li[aria-current='location'],
+.outline li:focus {
+  background: var(--soft);
+  color: var(--ink);
+  outline: 2px solid var(--blue);
+  border-radius: 6px;
+  padding: 12px;
+}
+.diagram a small {
+  font: 600 13px/1.6 monospace;
+  color: #a53e08;
+}
+[data-theme='dark'] .diagram a small {
+  color: #ffb381;
+}
+.diagram a[aria-current='true'] small {
+  color: white;
+}
+.diagram a[aria-current='true'] small:before {
+  content: '✓ ';
+  font-family: system-ui;
+}
+.diagram a[aria-current='true'] {
+  border: 2px solid var(--ink);
+}
+.diagram a:focus-visible {
+  outline: 3px dashed var(--blue);
+  outline-offset: 3px;
+}
+.diagram a {
+  overflow-wrap: anywhere;
+}
+.case,
+.importer,
+.path-info {
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--blue);
+  border-radius: 10px;
+  background: var(--soft);
+  margin: 18px 0 26px;
+}
+.case p,
+.importer p {
+  margin: 8px 0;
+}
+.case summary {
+  color: var(--blue);
+  padding: 8px 0;
+}
+.cache a {
+  display: block;
+  padding: 10px 0;
+  color: var(--blue);
+}
+.path-info,
+.lab-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.path-info {
+  justify-content: space-between;
+  font-size: 15px;
+}
+.path-info a,
+.lab-search span {
+  font-weight: 600;
+  color: var(--blue);
+}
+.focus-heading {
+  font-size: 1.3em;
+  margin-bottom: 16px;
+}
+.lab-search .find {
+  width: auto;
+  flex: 1 1 195px;
+  min-width: 0;
+  margin: 0;
+}
+.lab-search {
+  margin-bottom: 12px;
+}
+.lab details {
+  margin: 10px 0;
+}
+.lab summary {
+  color: var(--blue);
+}
+.importer input {
+  max-width: 100%;
+  margin: 8px 0;
+}
+.importer input::file-selector-button {
+  color: var(--blue);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 10px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.conflict p,
+.shelf p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.conflict p {
+  padding: 10px;
+  background: var(--bg);
+  max-height: 175px;
+  overflow: auto;
+}
+.conflict button {
+  margin-bottom: 12px;
+}
+.reading aside:has(.conflict) {
+  position: static;
+}
+@media (max-width: 800px) {
+  .banner {
+    padding: 26px 0;
+  }
+  .case,
+  .path-info,
+  .importer {
+    padding: 14px;
+  }
+  .tools {
+    gap: 1px;
+  }
+  .reading-bar {
+    gap: 6px;
+  }
+  .path-info {
+    font-size: 14px;
+  }
+  .intro .btn.buy {
+    padding: 0 8px;
+  }
+  .diagram {
+    min-height: 330px;
+  }
+  .diagram a {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+}
+@media (max-width: 420px) {
+  .bar {
+    gap: 0;
+  }
+  .brand {
+    font-size: 16px;
+  }
+  .brand img {
+    width: 23px;
+  }
+  .tools {
+    gap: 0;
+  }
+  .tools button,
+  .tools a {
+    padding: 0;
+  }
+  .intro .btn.buy {
+    padding: 0 3px;
+  }
+  .results button {
+    font-size: 14px;
+  }
+}
+@media (max-width: 365px) {
+  .brand {
+    font-size: 14px;
+    letter-spacing: -0.4px;
+  }
+  .brand img {
+    display: none;
+  }
+  .diagram a {
+    font-size: 11px;
+  }
+  .results button {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .results small {
+    margin: 0;
+  }
+  .intro .actions {
+    flex-wrap: wrap;
+  }
+}
+
+.branch {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 2px 5px;
+  font-size: 12px;
+  border-radius: 5px;
+}
