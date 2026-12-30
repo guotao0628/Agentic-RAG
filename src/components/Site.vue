@@ -1,16 +1,55 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, nextTick } from 'vue'
-import { chapters, tracks } from '../data/book'
-import Icon from './Icon.vue'
-const { en, base } = defineProps<{ en: boolean; base: string }>()
-const t = (a: string, b: string) => (en ? b : a)
+import { computed, ref, onMounted, onUnmounted, nextTick } from 'vue';
+import { chapters, tracks } from '../data/book';
+import Icon from './Icon.vue';
+import Atlas from './Atlas.vue';
+import Labs from './Labs.vue';
+import Reader from './Reader.vue';
+import Frontier from './Frontier.vue';
+import Outline from './Outline.vue';
+import { rows, labels } from '../data/site';
+import { version } from '../../package.json';
+const { en, base, page, n } = defineProps<{
+  en: boolean;
+  base: string;
+  page: string;
+  n: number;
+}>();
+const home = base + (en ? 'en/' : '');
+const alternate =
+  base + (en ? '' : 'en/') + (page ? page + '/' : '') + (n ? n + '/' : '');
+const l = en ? 1 : 0;
+const intros: Record<string, string[]> = {
+  map: [
+    '选择主题和节点，沿箭头查看数据流向，打开相关导读和实验。',
+    'Select a topic and a node to explore data flow and related chapters.',
+  ],
+  reader: [
+    '19 篇原创导读与练习，配合纸书阅读。',
+    '19 original reading guides and exercises to accompany the printed book.',
+  ],
+  labs: [
+    '按章查找 27 个 Notebook、金融本体与两项导读练习。',
+    'Find 27 notebooks, a financial ontology and two companion exercises by chapter.',
+  ],
+  frontier: [
+    '从书中的工程问题出发，追踪论文与开源实现。关注记录保存在当前浏览器。',
+    'Follow papers and open-source work by topic. Your watchlist stays in this browser.',
+  ],
+};
+function link(id: string) {
+  return labels[id] ? home + id + '/' : (page ? home : '') + '#' + id;
+}
+const t = (a: string, b: string) => (en ? b : a);
 const nav = [
   ['home', '首页', 'Home'],
   ['contents', '图书目录', 'Chapters'],
-  ['paths', '阅读路线', 'Paths'],
-  ['resources', '配套资源', 'Resources'],
+  ['map', '知识地图', 'Map'],
+  ['labs', '实验中心', 'Labs'],
+  ['reader', '我的阅读', 'Reader'],
+  ['frontier', '前沿专栏', 'Research'],
   ['about', '关于本书', 'About'],
-]
+];
 const features = [
   [
     '知识检索',
@@ -33,7 +72,7 @@ const features = [
     'Context, evaluation and memory updates',
     9,
   ],
-] as const
+] as const;
 const faq = [
   [
     '需要哪些编程基础？',
@@ -53,27 +92,29 @@ const faq = [
     '部分示例需要 OpenAI、Tavily 或 Together AI 的 API 密钥。相关服务可能收费，请先查看对应章节的配置说明。',
     'Some examples require API keys for OpenAI, Tavily or Together AI. Check each chapter for setup and possible service charges.',
   ],
-]
-const active = ref('home'),
+];
+const active = ref(page || 'home'),
   menu = ref(false),
   dark = ref(false),
   query = ref(''),
   track = ref(-1),
-  opened = ref(0)
+  opened = ref(0);
 const read = ref<number[]>([]),
   modal = ref<HTMLDialogElement>(),
   input = ref<HTMLInputElement>(),
-  cover = ref<HTMLDialogElement>()
+  cover = ref<HTMLDialogElement>();
 const list = chapters.map(([page, zh, eng, cn, desc], i) => ({
   n: i + 1,
   page,
   title: t(zh, eng),
   desc: t(cn, desc),
-  key: [zh, eng, cn, desc].join(' ').toLowerCase(),
-}))
+  key: [zh, eng, cn, desc, ...rows(i + 1).map((r) => r[0] + ' ' + r[1])]
+    .join(' ')
+    .toLowerCase(),
+}));
 const visible = computed(() =>
   track.value < 0 ? list : tracks[track.value][4].map((n) => list[n - 1]),
-)
+);
 const results = computed(() =>
   list.filter((c) =>
     query.value
@@ -82,47 +123,52 @@ const results = computed(() =>
       .split(/\s+/)
       .every((w) => c.key.includes(w) || String(c.n) === w),
   ),
-)
+);
 function toggle(n: number) {
   read.value = read.value.includes(n)
     ? read.value.filter((x) => x !== n)
-    : [...read.value, n]
+    : [...read.value, n];
   try {
-    localStorage.setItem('rag-read', JSON.stringify(read.value))
+    localStorage.setItem('rag-read', JSON.stringify(read.value));
   } catch {}
 }
 function theme() {
-  dark.value = !dark.value
-  document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
+  dark.value = !dark.value;
+  document.documentElement.dataset.theme = dark.value ? 'dark' : 'light';
   try {
-    localStorage.setItem('rag-theme', document.documentElement.dataset.theme)
+    localStorage.setItem('rag-theme', document.documentElement.dataset.theme);
   } catch {}
 }
 function search() {
-  menu.value = false
-  query.value = ''
-  modal.value?.showModal()
-  input.value?.focus()
+  menu.value = false;
+  query.value = '';
+  modal.value?.showModal();
+  input.value?.focus();
 }
 function keys(e: KeyboardEvent) {
-  if (e.key === 'Escape') menu.value = false
+  if (e.key === 'Escape') menu.value = false;
   if (
     (e.ctrlKey || e.metaKey) &&
     e.key.toLowerCase() === 'k' &&
     !cover.value?.open
   ) {
-    e.preventDefault()
-    search()
+    e.preventDefault();
+    search();
   }
 }
 async function select(n: number) {
-  modal.value?.close()
-  track.value = -1
-  opened.value = n
-  await nextTick()
-  document.getElementById('ch' + n)?.scrollIntoView({ block: 'center' })
+  modal.value?.close();
+  if (page) {
+    location.href = home + '#ch' + n;
+    return;
+  }
+  track.value = -1;
+  opened.value = n;
+  await nextTick();
+  document.getElementById('ch' + n)?.scrollIntoView({ block: 'start' });
 }
 function scroll() {
+  if (page) return;
   active.value =
     nav
       .filter(
@@ -130,44 +176,47 @@ function scroll() {
           (document.getElementById(id)?.getBoundingClientRect().top ?? 999) <
           155,
       )
-      .at(-1)?.[0] || 'home'
+      .at(-1)?.[0] || 'home';
   if (
     window.innerHeight + window.scrollY >=
     document.documentElement.scrollHeight - 2
   )
-    active.value = 'about'
+    active.value = 'about';
 }
 onMounted(() => {
-  dark.value = document.documentElement.dataset.theme === 'dark'
+  dark.value = document.documentElement.dataset.theme === 'dark';
   try {
-    const stored = JSON.parse(localStorage.getItem('rag-read') || '[]')
+    const stored = JSON.parse(localStorage.getItem('rag-read') || '[]');
     if (Array.isArray(stored))
-      read.value = list.filter((x) => stored.includes(x.n)).map((x) => x.n)
+      read.value = list.filter((x) => stored.includes(x.n)).map((x) => x.n);
   } catch {}
-  window.addEventListener('keydown', keys)
-  window.addEventListener('scroll', scroll)
-  scroll()
-})
+  window.addEventListener('keydown', keys);
+  window.addEventListener('scroll', scroll);
+  scroll();
+  if (!page && /^#ch([1-9]|1[0-9])$/.test(location.hash))
+    select(Number(location.hash.slice(3)));
+});
 onUnmounted(() => {
-  window.removeEventListener('keydown', keys)
-  window.removeEventListener('scroll', scroll)
-})
+  window.removeEventListener('keydown', keys);
+  window.removeEventListener('scroll', scroll);
+});
 function chooseTrack(j: number) {
-  track.value = j
-  opened.value = tracks[j][4][0]
+  track.value = j;
+  opened.value = tracks[j][4][0];
 }
 </script>
 <template>
+  <div id="top"></div>
   <header>
     <div class="wrap bar">
-      <a class="brand" href="#home" @click="menu = false"
+      <a class="brand" :href="home" @click="menu = false"
         ><img :src="base + 'mark.svg'" width="36" alt="" />Agentic RAG</a
       >
       <nav :class="{ open: menu }">
         <a
           v-for="[id, cn, eng] in nav"
           :key="id"
-          :href="'#' + id"
+          :href="link(id)"
           :class="{ active: active === id }"
           @click="menu = false"
           >{{ t(cn, eng) }}</a
@@ -177,9 +226,7 @@ function chooseTrack(j: number) {
         <button :aria-label="t('搜索章节', 'Search')" @click="search">
           <Icon name="search" />
         </button>
-        <a :href="en ? base : base + 'en/'"
-          ><Icon name="globe" />{{ t('EN', '中文') }}</a
-        >
+        <a :href="alternate"><Icon name="globe" />{{ t('EN', '中文') }}</a>
         <button :aria-label="t('切换明暗主题', 'Toggle theme')" @click="theme">
           <Icon :name="dark ? 'sun' : 'moon'" />
         </button>
@@ -194,7 +241,43 @@ function chooseTrack(j: number) {
       </div>
     </div>
   </header>
-  <main>
+  <main v-if="page" class="learning">
+    <div class="banner">
+      <div class="wrap">
+        <div class="crumb">
+          <a :href="home">{{ t('首页', 'Home') }}</a> /
+          <a :href="home + page + '/'">{{ labels[page][l] }}</a><span v-if="n">
+            / {{ n }}</span
+          >
+        </div>
+        <h1>{{ n ? chapters[n - 1][1 + l] : labels[page][l] }}</h1>
+        <p>
+          {{
+            n
+              ? t(
+                  '章节导读 · 配合纸书使用',
+                  'Chapter guide · Read alongside the book',
+                )
+              : intros[page][l]
+          }}
+        </p>
+      </div>
+    </div>
+    <div class="wrap workspace">
+      <Atlas v-if="page === 'map'" :home="home" :en="en" />
+      <Labs v-if="page === 'labs'" :home="home" :en="en" />
+      <Frontier v-if="page === 'frontier'" :home="home" :en="en" />
+      <Reader
+        v-if="page === 'reader'"
+        :n="n"
+        :home="home"
+        :en="en"
+        :read="read"
+        @toggle="toggle"
+      />
+    </div>
+  </main>
+  <main v-else>
     <section id="home" class="hero">
       <div class="wrap grid">
         <div class="intro">
@@ -228,6 +311,16 @@ function chooseTrack(j: number) {
             ><a class="btn" href="#resources"
               ><Icon name="code" />{{ t('配套代码', 'Get code') }}</a
             >
+            <a class="jump buy" href="#buy"
+              >{{ t('购书信息', 'Find book') }} ↗</a
+            >
+          </div>
+          <div class="quick">
+            <a :href="home + 'map/'">{{ t('6 张知识地图', '6 maps') }}</a> ·
+            <a href="#paths">{{ t('3 条阅读路线', '3 paths') }}</a> ·
+            <a :href="home + 'labs/'">{{
+              t('27 个 Notebook', '27 notebooks')
+            }}</a>
           </div>
         </div>
         <div class="art">
@@ -327,8 +420,7 @@ function chooseTrack(j: number) {
         </div>
         <div class="filters">
           <button :class="{ on: track === -1 }" @click="track = -1">
-            {{ t('全部章节', 'All chapters') }}</button
-          ><button
+            {{ t('全部章节', 'All chapters') }}</button><button
             v-for="(r, j) in tracks"
             :key="j"
             :class="{ on: track === j }"
@@ -344,14 +436,21 @@ function chooseTrack(j: number) {
               :aria-expanded="opened === c.n"
               @click="opened = opened === c.n ? 0 : c.n"
             >
-              <b>{{ String(c.n).padStart(2, '0') }}</b
-              ><span>{{ c.title }}</span
+              <b>{{ String(c.n).padStart(2, '0') }}</b><span>{{ c.title }}</span
               ><Icon v-if="read.includes(c.n)" name="check" /><small
                 >P. {{ c.page }}</small
               ><Icon name="down" />
             </button>
             <div v-if="opened === c.n" class="detail">
               <p>{{ c.desc }}</p>
+              <div class="connections">
+                <a :href="home + 'reader/' + c.n + '/'"
+                  >{{ t('在线导读', 'Read guide') }} →</a
+                ><a :href="home + 'labs/#lab' + c.n"
+                  >{{ t('章节实验', 'Experiment') }} ↗</a
+                >
+              </div>
+
               <button @click="toggle(c.n)">
                 {{
                   read.includes(c.n)
@@ -359,6 +458,7 @@ function chooseTrack(j: number) {
                     : t('标记为已读', 'Mark as read')
                 }}
               </button>
+              <Outline :n="c.n" />
             </div>
           </article>
         </div>
@@ -412,6 +512,43 @@ function chooseTrack(j: number) {
         </div>
       </div>
     </section>
+    <section class="wrap profiles" id="buy">
+      <div class="row">
+        <h2>{{ t('购书信息', 'Find the book') }}</h2>
+        <span>ISBN 978-7-302-73292-1</span>
+      </div>
+      <p>
+        {{
+          t(
+            '按 ISBN 检索中文版，预售与库存以平台页面为准。',
+            'Search for the Chinese edition by ISBN. Check listings for availability.',
+          )
+        }}
+      </p>
+      <div class="connections">
+        <a
+          v-for="[name, url] in [
+            [
+              t('京东', 'JD'),
+              'https://search.jd.com/Search?keyword=9787302732921',
+            ],
+            [
+              t('淘宝', 'Taobao'),
+              'https://s.taobao.com/search?q=9787302732921',
+            ],
+            [
+              t('当当', 'Dangdang'),
+              'https://search.dangdang.com/?key=9787302732921',
+            ],
+          ]"
+          :key="url"
+          :href="url"
+          target="_blank"
+          rel="noopener"
+          >{{ name }} · {{ t('检索', 'Search') }} ↗</a
+        >
+      </div>
+    </section>
     <section id="about" class="wrap band pair">
       <div>
         <h2>{{ t('关于本书', 'About the book') }}</h2>
@@ -447,11 +584,41 @@ function chooseTrack(j: number) {
         >
       </dl>
     </section>
+    <section class="wrap pair bios">
+      <div>
+        <small>{{ t('作者', 'Author') }}</small>
+        <h3>{{ t('基思·伯恩', 'Keith Bourne') }}</h3>
+        <p>
+          {{
+            t(
+              '基思·伯恩是智能体工程师、Memriq AI 创始人，拥有十余年机器学习与人工智能系统开发经验，关注检索增强生成、智能体架构和记忆系统。',
+              'Keith Bourne is an agent engineer and founder of Memriq AI. His work spans production machine learning systems, RAG, agent architectures and memory.',
+            )
+          }}
+        </p>
+      </div>
+      <div>
+        <small>{{ t('译者', 'Translator') }}</small>
+        <h3>{{ t('郭涛', 'Guo Tao') }}</h3>
+        <p>
+          {{
+            t(
+              '郭涛从事计算数学、人工智能、现代软件工程与数智农业等领域的研究，出版译著和著作 40 余部，作品包括《大模型设计模式》和《Agentic AI 智能体应用开发（第2版）》。',
+              'Guo Tao researches computational mathematics, AI, software engineering and digital agriculture. His publications include more than 40 authored and translated books.',
+            )
+          }}
+        </p>
+      </div>
+    </section>
   </main>
   <footer>
     <div class="wrap row">
-      Agentic RAG · {{ t('第 2 版', 'Second Edition')
-      }}<a href="#home">{{ t('返回顶部', 'Back to top') }} ↑</a>
+      <span>Agentic RAG · v{{ version }} · {{ t('第 2 版', 'Second Edition') }}</span>
+      <div class="contact">
+        <span>{{ t('维护者：郭涛', 'Maintainer · Guo Tao') }}</span>
+        <span>{{ t('联系人：', 'Contact · ') }}<a href="mailto:guotao3s@163.com">guotao3s@163.com</a></span>
+      </div>
+      <a href="#top">{{ t('返回顶部', 'Back to top') }} ↑</a>
     </div>
   </footer>
   <dialog ref="modal" @click.self="modal?.close()">

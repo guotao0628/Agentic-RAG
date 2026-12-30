@@ -133,7 +133,7 @@ export const chapters = [
     '在投资顾问案例中整合多类记忆，设计评估智能体表现的指标。',
     'Combine memory types and define evaluation metrics for an investment advisor.',
   ],
-] as const
+] as const;
 export const tracks = [
   [
     '工程开发者',
@@ -156,4 +156,4 @@ export const tracks = [
     'Read in order with special attention to CoALA in chapter 16.',
     chapters.map((_, i) => i + 1),
   ],
-] as const
+] as const;

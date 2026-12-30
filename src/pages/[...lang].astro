@@ -1,19 +1,36 @@
 ---
 import Site from '../components/Site.vue'
+import {pages,root,labels} from '../data/site'
+import {chapters} from '../data/book'
 import '../style.css'
-export function getStaticPaths(){return [{params:{lang:undefined}},{params:{lang:'en'}}]}
-const en=Astro.params.lang==='en'
+import '../learning.css'
+export function getStaticPaths(){return pages.map(path=>({params:{lang:path||undefined}}))}
+const path=Astro.params.lang||''
+const en=path==='en'||path.startsWith('en/')
+const route=path.replace(/^en\/?/,'')
+const [page,id]=route.split('/')
+const n=Number(id)||0
 const base=import.meta.env.BASE_URL.replace(/\/?$/, '/')
-const title=en?'Agentic RAG and AI Agent Development · Second Edition':'Agentic RAG 与智能体开发（第2版）｜图书官网'
+const book=en?'Agentic RAG and AI Agent Development · Second Edition':'Agentic RAG 与智能体开发（第2版）'
+const heading=n?chapters[n-1][en?2:1]:labels[page]?.[en?1:0]
+const title=(heading?heading+' | ':'')+book
+const desc=n?chapters[n-1][en?4:3]:(heading||book)+(en?' · Explore the 19 chapters, experiments and research guides of the Chinese edition.':' · 清华大学出版社 2027 年 1 月出版。探索全书 19 章、六张知识地图、配套实验与前沿研究。')
+const suffix=route?route+'/':''
+const canonical=root+(en?'en/':'')+suffix
+const schema={'@context':'https://schema.org','@type':'Book',name:'Agentic RAG 与智能体开发（第2版）',bookEdition:'2',inLanguage:'zh-CN',isbn:'9787302732921',datePublished:'2027-01',url:root,image:root+'cover.png',author:{'@type':'Person',name:'Keith Bourne'},translator:{'@type':'Person',name:'郭涛'},publisher:{'@type':'Organization',name:'清华大学出版社'}}
 ---
 <!doctype html>
 <html lang={en?'en':'zh-CN'}>
 <head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>{title}</title>
-<meta name="description" content={en?'Explore 19 chapters, reading paths and companion code for the Chinese edition published by Tsinghua University Press.':'清华大学出版社《Agentic RAG 与智能体开发（第2版）》图书官网，提供 19 章目录、阅读路线和配套代码。'}/>
+<title>{title}</title><meta name="description" content={desc}/>
+<link rel="canonical" href={canonical}/>
+<link rel="alternate" hreflang="zh-CN" href={root+suffix}/><link rel="alternate" hreflang="en" href={root+'en/'+suffix}/>
+<meta property="og:title" content={title}/><meta property="og:url" content={canonical}/><meta property="og:type" content={n?'article':'website'}/>
+<meta property="og:description" content={desc}/><meta property="og:image" content={root+'cover.png'}/><meta name="twitter:card" content="summary_large_image"/>
 <link rel="icon" href={base+'mark.svg'}/>
+{!page&&<script type="application/ld+json" is:inline set:html={JSON.stringify(schema)}/>}
 <script is:inline>try{document.documentElement.dataset.theme=localStorage.getItem('rag-theme')||'light'}catch{}</script>
 </head>
-<body><Site client:load en={en} base={base}/></body>
+<body><Site client:load en={en} base={base} page={page} n={n}/></body>
 </html>
