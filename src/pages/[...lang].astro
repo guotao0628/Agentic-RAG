@@ -1,0 +1,19 @@
+---
+import Site from '../components/Site.vue'
+import '../style.css'
+export function getStaticPaths(){return [{params:{lang:undefined}},{params:{lang:'en'}}]}
+const en=Astro.params.lang==='en'
+const base=import.meta.env.BASE_URL.replace(/\/?$/, '/')
+const title=en?'Agentic RAG and AI Agent Development · Second Edition':'Agentic RAG 与智能体开发（第2版）｜图书官网'
+---
+<!doctype html>
+<html lang={en?'en':'zh-CN'}>
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>{title}</title>
+<meta name="description" content={en?'Explore 19 chapters, reading paths and companion code for the Chinese edition published by Tsinghua University Press.':'清华大学出版社《Agentic RAG 与智能体开发（第2版）》图书官网，提供 19 章目录、阅读路线和配套代码。'}/>
+<link rel="icon" href={base+'mark.svg'}/>
+<script is:inline>try{document.documentElement.dataset.theme=localStorage.getItem('rag-theme')||'light'}catch{}</script>
+</head>
+<body><Site client:load en={en} base={base}/></body>
+</html>

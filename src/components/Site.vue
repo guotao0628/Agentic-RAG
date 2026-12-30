@@ -1,0 +1,490 @@
+<script setup lang="ts">
+import { computed, ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { chapters, tracks } from '../data/book'
+import Icon from './Icon.vue'
+const { en, base } = defineProps<{ en: boolean; base: string }>()
+const t = (a: string, b: string) => (en ? b : a)
+const nav = [
+  ['home', '首页', 'Home'],
+  ['contents', '图书目录', 'Chapters'],
+  ['paths', '阅读路线', 'Paths'],
+  ['resources', '配套资源', 'Resources'],
+  ['about', '关于本书', 'About'],
+]
+const features = [
+  [
+    '知识检索',
+    'Retrieval',
+    '向量搜索、混合检索与知识图谱',
+    'Vector search, hybrid retrieval and graphs',
+    7,
+  ],
+  [
+    '智能体规划与推理',
+    'Planning & reasoning',
+    '任务分解、工具调用与多步决策',
+    'Task decomposition, tools and decisions',
+    12,
+  ],
+  [
+    '基于证据生成',
+    'Grounded generation',
+    '上下文增强、回答评估与记忆更新',
+    'Context, evaluation and memory updates',
+    9,
+  ],
+] as const
+const faq = [
+  [
+    '需要哪些编程基础？',
+    'What background do I need?',
+    '建议先熟悉 Python、机器学习基本概念和 API 调用。第 2 章用一个完整实验串起 RAG 的各个步骤。',
+    'Basic Python, machine learning and API experience are helpful. Chapter 2 walks through an end-to-end pipeline.',
+  ],
+  [
+    '实验需要哪些环境？',
+    'Which tools do the labs use?',
+    'Windows、macOS 和 Linux 均可使用。请准备 Python 3、Jupyter Notebook 和 LangChain。部分实验还使用 Neo4j 或 Protégé。',
+    'Use Python 3, Jupyter Notebook and LangChain on Windows, macOS or Linux. Some labs use Neo4j or Protégé.',
+  ],
+  [
+    '所有示例都能离线运行吗？',
+    'Can I run all examples offline?',
+    '部分示例需要 OpenAI、Tavily 或 Together AI 的 API 密钥。相关服务可能收费，请先查看对应章节的配置说明。',
+    'Some examples require API keys for OpenAI, Tavily or Together AI. Check each chapter for setup and possible service charges.',
+  ],
+]
+const active = ref('home'),
+  menu = ref(false),
+  dark = ref(false),
+  query = ref(''),
+  track = ref(-1),
+  opened = ref(0)
+const read = ref<number[]>([]),
+  modal = ref<HTMLDialogElement>(),
+  input = ref<HTMLInputElement>(),
+  cover = ref<HTMLDialogElement>()
+const list = chapters.map(([page, zh, eng, cn, desc], i) => ({
+  n: i + 1,
+  page,
+  title: t(zh, eng),
+  desc: t(cn, desc),
+  key: [zh, eng, cn, desc].join(' ').toLowerCase(),
+}))
+const visible = computed(() =>
+  track.value < 0 ? list : tracks[track.value][4].map((n) => list[n - 1]),
+)
+const results = computed(() =>
+  list.filter((c) =>
+    query.value
+      .toLowerCase()
+      .trim()
+      .split(/\s+/)
+      .every((w) => c.key.includes(w) || String(c.n) === w),
+  ),
+)
+function toggle(n: number) {
+  read.value = read.value.includes(n)
+    ? read.value.filter((x) => x !== n)
+    : [...read.value, n]
+  try {
+    localStorage.setItem('rag-read', JSON.stringify(read.value))
+  } catch {}
+}
+function theme() {
+  dark.value = !dark.value
+  document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
+  try {
+    localStorage.setItem('rag-theme', document.documentElement.dataset.theme)
+  } catch {}
+}
+function search() {
+  menu.value = false
+  query.value = ''
+  modal.value?.showModal()
+  input.value?.focus()
+}
+function keys(e: KeyboardEvent) {
+  if (e.key === 'Escape') menu.value = false
+  if (
+    (e.ctrlKey || e.metaKey) &&
+    e.key.toLowerCase() === 'k' &&
+    !cover.value?.open
+  ) {
+    e.preventDefault()
+    search()
+  }
+}
+async function select(n: number) {
+  modal.value?.close()
+  track.value = -1
+  opened.value = n
+  await nextTick()
+  document.getElementById('ch' + n)?.scrollIntoView({ block: 'center' })
+}
+function scroll() {
+  active.value =
+    nav
+      .filter(
+        ([id]) =>
+          (document.getElementById(id)?.getBoundingClientRect().top ?? 999) <
+          155,
+      )
+      .at(-1)?.[0] || 'home'
+  if (
+    window.innerHeight + window.scrollY >=
+    document.documentElement.scrollHeight - 2
+  )
+    active.value = 'about'
+}
+onMounted(() => {
+  dark.value = document.documentElement.dataset.theme === 'dark'
+  try {
+    const stored = JSON.parse(localStorage.getItem('rag-read') || '[]')
+    if (Array.isArray(stored))
+      read.value = list.filter((x) => stored.includes(x.n)).map((x) => x.n)
+  } catch {}
+  window.addEventListener('keydown', keys)
+  window.addEventListener('scroll', scroll)
+  scroll()
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', keys)
+  window.removeEventListener('scroll', scroll)
+})
+function chooseTrack(j: number) {
+  track.value = j
+  opened.value = tracks[j][4][0]
+}
+</script>
+<template>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#home" @click="menu = false"
+        ><img :src="base + 'mark.svg'" width="36" alt="" />Agentic RAG</a
+      >
+      <nav :class="{ open: menu }">
+        <a
+          v-for="[id, cn, eng] in nav"
+          :key="id"
+          :href="'#' + id"
+          :class="{ active: active === id }"
+          @click="menu = false"
+          >{{ t(cn, eng) }}</a
+        >
+      </nav>
+      <div class="tools">
+        <button :aria-label="t('搜索章节', 'Search')" @click="search">
+          <Icon name="search" />
+        </button>
+        <a :href="en ? base : base + 'en/'"
+          ><Icon name="globe" />{{ t('EN', '中文') }}</a
+        >
+        <button :aria-label="t('切换明暗主题', 'Toggle theme')" @click="theme">
+          <Icon :name="dark ? 'sun' : 'moon'" />
+        </button>
+        <button
+          class="hamb"
+          :aria-expanded="menu"
+          :aria-label="t('菜单', 'Menu')"
+          @click="menu = !menu"
+        >
+          <Icon :name="menu ? 'close' : 'menu'" />
+        </button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section id="home" class="hero">
+      <div class="wrap grid">
+        <div class="intro">
+          <div class="pub">
+            <i />{{ t('清华大学出版社', 'Tsinghua University Press') }}<em />{{
+              t('2027 年 1 月出版', 'January 2027 · Chinese edition')
+            }}
+          </div>
+          <h1>
+            Agentic <span>RAG</span><br /><strong>{{
+              t('与智能体开发', '& AI Agent Development')
+            }}</strong
+            ><small>{{ t('第 2 版', '2nd Ed.') }}</small>
+          </h1>
+          <p>
+            {{
+              t(
+                '从检索增强生成到智能体记忆，跟随 Python 实验学习知识图谱、语义缓存与多步推理，让智能体依据证据回答问题。',
+                'Build AI agents that retrieve evidence, plan actions and remember. Explore knowledge graphs, semantic caching and multi-step reasoning.',
+              )
+            }}
+          </p>
+          <div class="author">
+            {{ t('［美］基思·伯恩（Keith Bourne） 著', 'Keith Bourne') }}<b />{{
+              t('郭涛  译', 'Translated by Guo Tao')
+            }}
+          </div>
+          <div class="actions">
+            <a class="btn primary" href="#contents"
+              ><Icon name="book" />{{ t('浏览目录', 'Chapters') }}</a
+            ><a class="btn" href="#resources"
+              ><Icon name="code" />{{ t('配套代码', 'Get code') }}</a
+            >
+          </div>
+        </div>
+        <div class="art">
+          <div class="orbit"><i /><i /><i /></div>
+          <div class="orbit second"><i /><i /></div>
+          <button
+            class="book"
+            @click="cover?.showModal()"
+            :aria-label="t('查看封面大图', 'Enlarge cover')"
+          >
+            <span class="spine"
+              ><strong>Agentic RAG</strong>与智能体开发 <small>第2版</small
+              ><b>清华大学出版社</b></span
+            >
+            <img
+              :src="base + 'cover.png'"
+              alt="Agentic RAG 与智能体开发（第2版）"
+              fetchpriority="high"
+            />
+          </button>
+        </div>
+      </div>
+    </section>
+    <div class="wrap features">
+      <a
+        v-for="([cn, eng, d, e, n], j) in features"
+        :key="n"
+        :href="'#ch' + n"
+        @click.prevent="select(n)"
+      >
+        <svg
+          viewBox="0 0 76 76"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <g v-if="j === 0">
+            <path d="M8 17h36v46H8z" fill="#dbe6ff" />
+            <path d="M15 10h36v46H15z" fill="var(--bg)" />
+            <path d="M23 20h19M23 28h14M23 36h6M23 44h5" />
+            <circle cx="48" cy="44" r="14" fill="var(--bg)" />
+            <path d="m58 54 10 11" stroke-width="5" />
+            <path d="m41 45 5 4 8-10" stroke="#ff6418" stroke-width="3" />
+          </g>
+          <g v-if="j === 1">
+            <path
+              d="m38 9 25 15v28L38 67 12 52V24Z M38 9v29L12 52M38 38l25 14M12 24l26 14 25-14M38 38v29"
+            />
+            <circle
+              v-for="([x, y], k) in [
+                [38, 9],
+                [63, 24],
+                [63, 52],
+                [38, 67],
+                [12, 52],
+                [12, 24],
+                [38, 38],
+              ]"
+              :key="k"
+              :cx="x"
+              :cy="y"
+              :r="k === 6 ? 8 : 5"
+              :fill="k === 6 ? '#ff6418' : 'var(--bg)'"
+              :stroke="k === 6 ? '#ff6418' : 'currentColor'"
+            />
+          </g>
+          <g v-if="j === 2">
+            <path d="M26 24H67V57H58V67L46 57H26Z" fill="#dbe6ff" />
+            <path d="M7 11H55V46H27L16 56V46H7Z" fill="var(--bg)" />
+            <path d="M17 22h26M17 30h17" />
+            <circle cx="54" cy="48" r="14" fill="#ff6418" stroke="none" />
+            <path d="m47 48 5 5 9-10" stroke="white" stroke-width="3" />
+          </g>
+        </svg>
+        <div>
+          <h3>{{ t(cn, eng) }}</h3>
+          <p>{{ t(d, e) }}</p>
+        </div></a
+      >
+    </div>
+    <section id="contents" class="band">
+      <div class="wrap">
+        <div class="row">
+          <h2>{{ t('图书目录', 'Chapters') }}</h2>
+          <button class="btn" @click="search">
+            <Icon name="search" />{{ t('搜索章节', 'Search chapters') }}
+            <kbd>Ctrl K</kbd>
+          </button>
+        </div>
+        <div class="row progress">
+          {{ t('阅读进度', 'Read') }} {{ read.length }} / 19
+          <progress max="19" :value="read.length"></progress
+          ><span>{{ t('保存在当前浏览器', 'Saved in this browser') }}</span>
+        </div>
+        <div class="filters">
+          <button :class="{ on: track === -1 }" @click="track = -1">
+            {{ t('全部章节', 'All chapters') }}</button
+          ><button
+            v-for="(r, j) in tracks"
+            :key="j"
+            :class="{ on: track === j }"
+            @click="track = j"
+          >
+            {{ t(r[0], r[1]) }}
+          </button>
+        </div>
+        <div class="toc">
+          <article v-for="c in visible" :key="c.n" :id="'ch' + c.n">
+            <button
+              class="entry"
+              :aria-expanded="opened === c.n"
+              @click="opened = opened === c.n ? 0 : c.n"
+            >
+              <b>{{ String(c.n).padStart(2, '0') }}</b
+              ><span>{{ c.title }}</span
+              ><Icon v-if="read.includes(c.n)" name="check" /><small
+                >P. {{ c.page }}</small
+              ><Icon name="down" />
+            </button>
+            <div v-if="opened === c.n" class="detail">
+              <p>{{ c.desc }}</p>
+              <button @click="toggle(c.n)">
+                {{
+                  read.includes(c.n)
+                    ? t('取消已读', 'Mark unread')
+                    : t('标记为已读', 'Mark as read')
+                }}
+              </button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section id="paths" class="wrap band">
+      <h2>{{ t('阅读路线', 'Reading paths') }}</h2>
+      <div class="routes">
+        <a
+          v-for="(r, j) in tracks"
+          :key="j"
+          href="#contents"
+          @click="chooseTrack(j)"
+          ><small
+            >0{{ j + 1 }} / {{ r[4].length }} {{ t('章', 'chapters') }}</small
+          >
+          <h3>{{ t(r[0], r[1]) }}</h3>
+          <p>{{ t(r[2], r[3]) }}</p>
+          <strong
+            >{{ t('按路线阅读', 'Follow path') }} <Icon name="arrow" /></strong
+        ></a>
+      </div>
+    </section>
+    <section id="resources" class="band">
+      <div class="wrap pair">
+        <div>
+          <h2>{{ t('配套资源', 'Resources') }}</h2>
+          <p>
+            {{
+              t(
+                '扫描书中二维码，或点击下方链接访问示例代码。',
+                'Scan the printed QR code or open the companion code link.',
+              )
+            }}
+          </p>
+          <div class="actions">
+            <a
+              class="btn primary"
+              href="https://www.wqyunpan.com/preview.html?id=595564"
+              target="_blank"
+              rel="noopener"
+              >{{ t('获取示例代码', 'Companion code') }}<Icon name="up" /></a
+            ><img :src="base + 'code.png'" width="94" alt="QR" />
+          </div>
+        </div>
+        <div>
+          <details v-for="q in faq" :key="q[0]">
+            <summary>{{ t(q[0], q[1]) }}</summary>
+            <p>{{ t(q[2], q[3]) }}</p>
+          </details>
+        </div>
+      </div>
+    </section>
+    <section id="about" class="wrap band pair">
+      <div>
+        <h2>{{ t('关于本书', 'About the book') }}</h2>
+        <p>
+          {{
+            t(
+              '本书以 Python 实验串联 19 章内容。读者将从文档问答出发，学习设计检索工具、构建图谱，最终在投资顾问案例中集成多种记忆。',
+              'Across 19 chapters, Python labs lead from document Q&A through retrieval tools and graphs to an investment advisor with integrated memory.',
+            )
+          }}
+        </p>
+        <p>
+          {{ t('原书名', 'Original title') }} · Unlocking Data with Generative
+          AI and RAG, Second Edition
+        </p>
+      </div>
+      <dl>
+        <template
+          v-for="[k, v] in [
+            [t('作者', 'Author'), 'Keith Bourne'],
+            [t('译者', 'Translator'), t('郭涛', 'Guo Tao')],
+            [
+              t('出版社', 'Publisher'),
+              t('清华大学出版社', 'Tsinghua University Press'),
+            ],
+            [t('出版时间', 'Publication'), t('2027 年 1 月', 'January 2027')],
+            ['ISBN', '978-7-302-73292-1'],
+            [t('定价', 'List price'), '¥128.00'],
+          ]"
+          :key="k"
+          ><dt>{{ k }}</dt>
+          <dd>{{ v }}</dd></template
+        >
+      </dl>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap row">
+      Agentic RAG · {{ t('第 2 版', 'Second Edition')
+      }}<a href="#home">{{ t('返回顶部', 'Back to top') }} ↑</a>
+    </div>
+  </footer>
+  <dialog ref="modal" @click.self="modal?.close()">
+    <div class="search">
+      <div class="row">
+        <Icon name="search" /><input
+          ref="input"
+          v-model="query"
+          :placeholder="
+            t('搜索章节、技术或页内关键词', 'Search chapters or topics')
+          "
+          @keydown.enter.prevent="results.length && select(results[0].n)"
+        /><button @click="modal?.close()" aria-label="Close">
+          <Icon name="close" />
+        </button>
+      </div>
+      <div class="results">
+        <button v-for="c in results" :key="c.n" @click="select(c.n)">
+          {{ c.n }} · {{ c.title }}<small>P. {{ c.page }}</small>
+        </button>
+        <p v-if="!results.length">
+          {{
+            t(
+              '未找到章节，试试 Neo4j 或 LangMem。',
+              'No matches. Try Neo4j or LangMem.',
+            )
+          }}
+        </p>
+      </div>
+    </div>
+  </dialog>
+  <dialog ref="cover" class="zoom" @click="cover?.close()">
+    <button aria-label="Close"><Icon name="close" /></button
+    ><img :src="base + 'cover.png'" alt="Agentic RAG" />
+  </dialog>
+</template>
