@@ -145,8 +145,11 @@ if (!process.env.LIVE) {
           assert.equal(await p.locator('a[href$=".ipynb"]').count(), 27);
           await p.locator('.find').fill('FinancialOntology.ttl');
           assert.equal(await p.locator('.lab:visible').count(), 1);
+          await p.locator('.find').fill('');
           await p.locator('.tabs button').last().click();
-          assert((await p.locator('pre').innerText()).includes('source'));
+          assert(
+            (await p.locator('.setup pre').innerText()).includes('source'),
+          );
         }
         if (path === 'frontier/') {
           assert.equal(await p.locator('.papers article').count(), 6);
@@ -175,6 +178,8 @@ if (!process.env.LIVE) {
             await p.locator('#note').inputValue(),
             'local note <sample>',
           );
+          if (await p.locator('.reading-more').isVisible())
+            await p.locator('.reading-more').click();
           await p.locator('.reading-bar button').last().click();
           assert(!(await p.locator('#note').isVisible()));
           await p.locator('.reading-bar button').last().click();

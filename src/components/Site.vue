@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, nextTick } from 'vue';
+import { watch, computed, ref, onMounted, onUnmounted, nextTick } from 'vue';
 import { chapters, tracks } from '../data/book';
 import Icon from './Icon.vue';
 import Atlas from './Atlas.vue';
@@ -39,8 +39,28 @@ const intros: Record<string, string[]> = {
     'Follow papers and open-source work by topic. Your watchlist stays in this browser.',
   ],
 };
+const from = computed(() => {
+  const i = Number(new URLSearchParams(suffix.value.split('#')[0]).get('from'));
+  return tracks[track.value]?.[4].some((k) => k === i) ? i : 0;
+});
+const travel = computed(
+  () =>
+    route.value +
+    (from.value
+      ? '&from=' + from.value
+      : page === 'reader' && n && tracks[track.value]?.[4].some((k) => k === n)
+        ? '&from=' + n
+        : ''),
+);
+const resume = computed(() =>
+  last.value && tracks[resumeTrack.value]?.[4].some((k) => k === last.value)
+    ? '?track=' + resumeTrack.value
+    : '',
+);
 function link(id: string) {
-  return labels[id] ? home + id + '/' : (page ? home : '') + '#' + id;
+  return labels[id]
+    ? home + id + '/' + travel.value
+    : (page ? home : '') + '#' + id;
 }
 const t = (a: string, b: string) => (en ? b : a);
 const nav = [
@@ -102,7 +122,7 @@ const active = ref(page || 'home'),
   track = ref(-1),
   opened = ref(0);
 const library = useLibrary(n);
-const { read, failed } = library;
+const { read, failed, dirty, leave, exportError, last, resumeTrack } = library;
 const suffix = ref(''),
   zoom = ref(false);
 const route = computed(() => (track.value < 0 ? '' : '?track=' + track.value));
@@ -118,7 +138,19 @@ const list = chapters.map(([page, zh, eng, cn, desc], i) => ({
 const visible = computed(() =>
   track.value < 0 ? list : tracks[track.value][4].map((n) => list[n - 1]),
 );
-const results = computed(() => find(query.value, en));
+const group = ref('');
+const every = computed(() => find(query.value, en));
+const groups = computed(() =>
+  Array.from(new Set(every.value.map((x) => x.type))),
+);
+const results = computed(() =>
+  every.value.filter((x) => !group.value || x.type === group.value),
+);
+watch(query, () => {
+  group.value = '';
+  modal.value?.querySelector('.results')?.scrollTo(0, 0);
+});
+
 function toggle(id: number) {
   library.flip('read:' + id);
 }
@@ -152,8 +184,15 @@ function keys(e: KeyboardEvent) {
 }
 function follow(href: string) {
   modal.value?.close();
+  if (href === '#errata') {
+    if (!library.protect(home + href)) location.assign(home + href);
+    return;
+  }
+  if (travel.value && /^(reader|map|labs)\//.test(href))
+    href = href.replace('#', travel.value + '#');
   if (page || !href.startsWith('#')) {
     const dest = new URL(home + href, location.href);
+    if (library.protect(dest.href)) return;
     if (page && dest.pathname === location.pathname && page !== 'map') {
       window.dispatchEvent(new Event('reset-filters'));
       nextTick(() => {
@@ -235,6 +274,53 @@ function chooseTrack(j: number) {
 <template>
   <div id="top"></div>
   <a class="skip" href="#main">{{ t('跳到正文', 'Skip to content') }}</a>
+  <dialog class="leave" ref="leave" aria-labelledby="leave-title">
+    <h2 id="leave-title">
+      {{ t('离开前请核对记录', 'Review before leaving') }}
+    </h2>
+    <p>
+      {{
+        t(
+          '本页有待保存或尚未核对的记录。直接离开可能丢失草稿。导出的 JSON 含明文笔记。',
+          'Unsaved or conflicting drafts may be lost. A JSON backup contains plain text.',
+        )
+      }}
+    </p>
+    <p v-if="exportError" role="alert">
+      {{
+        t(
+          '备份超出限制，请返回并分段复制笔记。',
+          'Backup too large. Stay and copy your notes in parts.',
+        )
+      }}
+    </p>
+    <div class="connections">
+      <button autofocus class="btn" @click="leave?.close()">
+        {{ t('留在本页', 'Stay') }}
+      </button>
+      <button
+        v-if="dirty"
+        class="btn primary retry-leave"
+        @click="library.proceed(false)"
+      >
+        {{ t('重试保存并离开', 'Retry and leave') }}
+      </button>
+      <button class="btn" @click="library.download">
+        {{ t('导出备份', 'Export') }}
+      </button>
+      <button class="btn discard" @click="library.proceed(true)">
+        {{ t('确认放弃并离开', 'Discard and leave') }}
+      </button>
+    </div>
+  </dialog>
+  <p v-if="exportError" role="alert" class="failure">
+    {{
+      t(
+        '导出超出备份限制，请分段复制笔记后再整理。',
+        'Backup too large. Copy notes separately before editing.',
+      )
+    }}
+  </p>
   <div class="failure" role="alert" v-if="failed">
     {{
       t(
@@ -261,7 +347,7 @@ function chooseTrack(j: number) {
         >
       </nav>
       <div class="tools">
-        <button :aria-label="t('搜索章节', 'Search')" @click="search">
+        <button :aria-label="t('全站搜索', 'Search')" @click="search">
           <Icon name="search" />
         </button>
         <a :href="alternate + suffix"
@@ -304,8 +390,32 @@ function chooseTrack(j: number) {
       </div>
     </div>
     <div class="wrap workspace">
-      <Atlas v-if="page === 'map'" :home="home" :en="en" />
-      <Labs v-if="page === 'labs'" :home="home" :en="en" />
+      <div class="return-trip" v-if="from && from !== n">
+        <a :href="home + 'reader/' + from + '/' + route"
+          >← {{ t('回到原路线', 'Return to path') }} · {{ tracks[track][l] }} /
+          {{ from }}</a
+        >
+        <a
+          :href="
+            home +
+            page +
+            '/' +
+            (n ? n + '/' : '') +
+            suffix.slice(
+              suffix.includes('#') ? suffix.indexOf('#') : suffix.length,
+            )
+          "
+          >{{ t('退出路线', 'Leave path') }}</a
+        >
+      </div>
+      <Atlas :travel="travel" v-if="page === 'map'" :home="home" :en="en" />
+      <Labs
+        :travel="travel"
+        :base="base"
+        v-if="page === 'labs'"
+        :home="home"
+        :en="en"
+      />
       <Frontier
         :library="library"
         v-if="page === 'frontier'"
@@ -353,8 +463,20 @@ function chooseTrack(j: number) {
             }}
           </div>
           <div class="actions">
-            <a class="btn primary" href="#contents"
-              ><Icon name="book" />{{ t('浏览目录', 'Chapters') }}</a
+            <a
+              class="btn primary start"
+              :href="
+                home +
+                'reader/' +
+                (last || 2) +
+                '/' +
+                (last ? resume : '?track=0')
+              "
+              ><Icon name="book" />{{
+                last
+                  ? t('继续阅读 · ', 'Resume · ') + last
+                  : t('从第 2 章开始', 'Start with Ch. 2')
+              }}</a
             ><a class="btn" href="#resources"
               ><Icon name="code" />{{ t('配套代码', 'Get code') }}</a
             >
@@ -363,6 +485,7 @@ function chooseTrack(j: number) {
             >
           </div>
           <div class="quick">
+            <a href="#contents">{{ t('浏览目录', 'Chapters') }}</a> ·
             <a :href="home + 'map/'">{{ t('6 张知识地图', '6 maps') }}</a> ·
             <a href="#paths">{{ t('3 条阅读路线', '3 paths') }}</a> ·
             <a :href="home + 'labs/'">{{
@@ -460,7 +583,7 @@ function chooseTrack(j: number) {
         <div class="row">
           <h2>{{ t('图书目录', 'Chapters') }}</h2>
           <button class="btn" @click="search">
-            <Icon name="search" />{{ t('搜索章节', 'Search chapters') }}
+            <Icon name="search" />{{ t('全站搜索', 'Search site') }}
             <kbd>Ctrl K</kbd>
           </button>
         </div>
@@ -502,6 +625,9 @@ function chooseTrack(j: number) {
             >{{ t('按路线继续', 'Continue path') }} →</a
           >
         </p>
+        <a class="fallback-index" href="#static-contents"
+          >{{ t('展开完整目录与导读', 'Open the full chapter index') }} ↓</a
+        >
         <div class="toc">
           <article v-for="c in visible" :key="c.n" :id="'ch' + c.n">
             <button
@@ -519,7 +645,15 @@ function chooseTrack(j: number) {
               <div class="connections">
                 <a :href="home + 'reader/' + c.n + '/' + route"
                   >{{ t('在线导读', 'Read guide') }} →</a
-                ><a :href="home + 'labs/#lab' + c.n"
+                ><a
+                  :href="
+                    home +
+                    'labs/' +
+                    route +
+                    (route ? '&from=' + c.n : '') +
+                    '#lab' +
+                    c.n
+                  "
                   >{{ t('章节实验', 'Experiment') }} ↗</a
                 >
               </div>
@@ -622,6 +756,31 @@ function chooseTrack(j: number) {
         >
       </div>
     </section>
+    <section class="wrap updates" id="errata">
+      <h2>{{ t('勘误与资料更新', 'Corrections and resources') }}</h2>
+      <p>
+        {{
+          t(
+            '在各章导读底部打开“本章勘误与反馈”，核对页码后将建议发送给维护者郭涛。请勿填写密钥或私人记录。',
+            'Open the correction form in any chapter and check the printed page before emailing Guo Tao. Omit keys and personal data.',
+          )
+        }}
+      </p>
+      <div class="connections">
+        <a :href="home + 'reader/'">{{ t('选择章节', 'Choose chapter') }} →</a
+        ><a :href="home + 'labs/'"
+          >{{ t('核对实验资料', 'Check resources') }} →</a
+        >
+      </div>
+      <p>
+        {{
+          t(
+            '第 2 版 · 暂无已发布勘误。确认后将按日期、章节、页码及修订内容列出。',
+            'Second edition · No corrections published here yet. Confirmed changes will list date, chapter, page and correction.',
+          )
+        }}
+      </p>
+    </section>
     <section id="about" class="wrap band pair">
       <div>
         <h2>{{ t('关于本书', 'About the book') }}</h2>
@@ -712,11 +871,27 @@ function chooseTrack(j: number) {
           :aria-label="t('搜索', 'Search')"
           v-model="query"
           :placeholder="
-            t('搜索章号、小节、文件、论文', 'Chapter, section, file or paper')
+            t(
+              '章号、P.130、术语、案例、论文',
+              'Chapter, p.130, topic, case or paper',
+            )
           "
           @keydown.enter.prevent="results.length && follow(results[0].href)"
         /><button @click="modal?.close()" aria-label="Close">
           <Icon name="close" />
+        </button>
+      </div>
+      <div class="kinds" v-if="groups.length > 1">
+        <button :aria-pressed="!group" @click="group = ''">
+          {{ t('全部', 'All') }} {{ every.length }}
+        </button>
+        <button
+          v-for="g in groups"
+          :key="g"
+          :aria-pressed="group === g"
+          @click="group = g"
+        >
+          {{ g }} {{ every.filter((r) => r.type === g).length }}
         </button>
       </div>
       <div class="results">

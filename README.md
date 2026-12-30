@@ -1,4 +1,4 @@
-# Agentic RAG 与智能体开发（第 2 版） · v0.9.0
+# Agentic RAG 与智能体开发（第 2 版） · v1.0.0
 
 维护者：郭涛 · 联系人：[guotao3s@163.com](mailto:guotao3s@163.com)
 
@@ -15,6 +15,15 @@
 | /labs/ | 分章练习、实验验收、环境配置、27 个 Notebook 和 1 个本体文件 |
 | /reader/ | 19 篇原创导读、专注阅读、字号、收藏、笔记、已读进度、备份恢复与冲突合并 |
 | /frontier/ | 六篇研究短评、论文追踪、开源项目提交查询和本地关注列表 |
+
+## v1.0.0 正式版
+
+- 首次来访可从第 2 章开始。工程、数据与学生三条路线使用 track 参数，from 记录从哪一章暂时前往实验或地图。按章顺读和退出路线仍可单独使用。
+- 支持 P.130、第8章第8节、08.08、中文术语、案例和导读检索。停用脚本时从首页的完整目录可直接进入 19 章。
+- 浏览器拒写时可以重试、导出或确认放弃。刷新与关闭由浏览器决定是否提示。强制终止进程可能丢失待保存内容，请及时导出。导入上限为 32 MiB，单个版本最多 100 万个 UTF-16 代码单元。含两个合规段落的旧版超长合并稿可预览再恢复为两个版本，原文件应保留。
+- 第 2、8、12、15、19 章提供本站原创离线微型实验。执行 python -I public/field_lab.py 将校验全部五项，加章号单独运行。2026 年 12 月 30 日在无第三方包的 Python 3.12.16 环境中核对结果。原版 Notebook 的依赖版本来自固定版本文件，未验证外部收费接口。
+- 章节勘误提供邮件模板，用户核对后自行发送。已确认修订在首页勘误区按日期、版次、章节、页码及改动维护。正式印次变化后对照纸书复核页码和链接。
+- 使用 pnpm test:release 验证离页保护、备份边界、路线往返、手机筛选、勘误及双语静态目录。构建验收还需 Python 3。若发布异常，先保留本地备份，再通过新提交恢复兼容的站点版本并复跑全部测试。
 
 ## 开发与验收
 
@@ -64,9 +73,9 @@ GitHub Pages 设置 SITE_BASE 为 /Agentic-RAG/，SITE_URL 为 https://guotao062
 | 18 | LangMem | 程序性规则 | BASELINE_PROC | 比较规则更新与回退条件 |
 | 19 | 记忆集成 | 对照试验 | FULL_COALA、BONUS_ALGO_SELECTION | 报告轨迹、完成度和耗时差异 |
 
-## v0.9.0 回归与恢复
+## 回归与恢复
 
 - 阅读台可导入 v1 与 v2 JSON。导入前显示数量，确认后合并。关注列表从 v2 起随记录导出。原有 rag-desk、rag-read 和 rag-watch 保留在本机作旧版备份。新记录按章、专题、类型写入 agentic-rag:v2 命名空间。跨标签页出现同章分支时，可导出备份，再选择或合并版本。
 - 路线用 track=0、1、2 表示工程、数据和学生路线。小节链接示例为 [8.8](https://guotao0628.github.io/Agentic-RAG/#sec-8.8)。切换语言保留查询参数及锚点。
-- 运行 pnpm test:regression 复测并发、导入导出、拒写恢复、搜索、深链接、路线和封面请求。GitHub Actions 调用 pnpm build 时，由 scripts/build.cjs 在上传 Pages 产物前使用 Chrome 执行三组浏览器测试。本地可在设置 SITE_BASE、SITE_URL 和 NODE_PATH 后设置 TEST_BUILD=1 复测，TEST_PYTHON 可指定 Python 解释器。任何一组失败均停止部署。
+- 运行 pnpm test:regression 复测并发、导入导出、拒写恢复、搜索、深链接、路线和封面请求。GitHub Actions 调用 pnpm build 时，由 scripts/build.cjs 在上传 Pages 产物前使用 Chrome 执行四组浏览器测试。本地可在设置 SITE_BASE、SITE_URL 和 NODE_PATH 后设置 TEST_BUILD=1 复测，TEST_PYTHON 可指定 Python 解释器。任何一组失败均停止部署。
 - 目录回归对完整数据做摘要比对，并模拟第 8.8 节页码偏移一页，验证校验能拒绝错误数据。更新纸书页码时应独立核对后再更新 scripts/acceptance.cjs 中的基准值。

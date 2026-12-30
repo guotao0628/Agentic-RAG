@@ -2,7 +2,11 @@
 import { computed, ref, onMounted, onUnmounted } from 'vue';
 import { topics, related } from '../data/topics';
 import { chapters } from '../data/book';
-const { en, home } = defineProps<{ en: boolean; home: string }>();
+const { en, home, travel } = defineProps<{
+  en: boolean;
+  home: string;
+  travel: string;
+}>();
 const l = en ? 1 : 0;
 const tab = ref(0),
   step = ref(0);
@@ -100,6 +104,18 @@ const coords = computed(() =>
             [50, 78],
           ],
 );
+function condition(a: number, b: number) {
+  const labels: Record<string, string[]> = {
+    '4-2-3': ['验证失败', 'Failed check'],
+    '4-1-3': ['未命中', 'Miss'],
+    '4-2-5': ['验证通过', 'Valid hit'],
+    '4-4-0': ['清理失效条目后', 'After expiry'],
+    '4-1-2': ['命中候选', 'Candidate found'],
+    '2-3-0': ['需要更多信息', 'More evidence needed'],
+    '2-3-4': ['满足停止条件', 'Stop condition met'],
+  };
+  return labels[[tab.value, a, b].join('-')]?.[l] || '';
+}
 function line(a: number, b: number) {
   const [x, y] = coords.value[a],
     [u, v] = coords.value[b];
@@ -118,6 +134,9 @@ function line(a: number, b: number) {
       :aria-current="tab === i"
       >{{ g.title[l] }}</a
     >
+  </div>
+  <div class="node-summary" role="status">
+    {{ node[l] }} · {{ node[3 + l] }}
   </div>
   <div class="atlas">
     <div class="diagram">
@@ -166,6 +185,7 @@ function line(a: number, b: number) {
         :href="'#' + (tab + 1) + '-' + (i + 1)"
         :style="{ left: coords[i][0] + '%', top: coords[i][1] + '%' }"
         :aria-current="step === i"
+        :aria-label="i + 1 + ' ' + s[l] + ' · ' + s[3 + l]"
         ><small>0{{ i + 1 }}</small
         >{{ s[l] }}</a
       >
@@ -174,14 +194,39 @@ function line(a: number, b: number) {
       <small>{{ topic.title[l] }} / 0{{ step + 1 }}</small>
       <h2>{{ node[l] }}</h2>
       <p>{{ node[3 + l] }}</p>
-      <a class="jump" :href="home + 'reader/' + node[2] + '/'"
+      <a class="jump" :href="home + 'reader/' + node[2] + '/' + travel"
         >{{ en ? 'Read' : '阅读' }} {{ node[2] }} ·
         {{ chapters[node[2] - 1][1 + l] }} →</a
-      ><a class="jump" :href="home + 'labs/#lab' + node[2]"
+      ><a class="jump" :href="home + 'labs/' + travel + '#lab' + node[2]"
         >{{ en ? 'Experiment' : '对应实验' }} ↗</a
       >
     </aside>
   </div>
+  <details class="text-flow">
+    <summary>
+      {{
+        en
+          ? 'Text view · prerequisites and branches'
+          : '文字版 · 节点条件与分支去向'
+      }}
+    </summary>
+    <ol>
+      <li v-for="(s, i) in topic.nodes" :key="i">
+        <a :href="'#' + (tab + 1) + '-' + (i + 1)" @click="jump">{{ s[l] }}</a>
+        · {{ s[3 + l] }}
+        <div
+          v-for="[a, b] in topic.edges.filter((edge) => edge[0] === i)"
+          :key="b"
+        >
+          {{ condition(a, b) }} {{ en ? 'Next' : '下一步' }} →
+          {{ topic.nodes[b][l] }}
+        </div>
+        <div v-if="!topic.edges.some((edge) => edge[0] === i)">
+          {{ en ? 'End of this path' : '此路径结束' }}
+        </div>
+      </li>
+    </ol>
+  </details>
   <section v-if="tab === 4" class="case cache">
     <h3>
       {{ en ? 'Which path does the request take?' : '本次查询走哪条路径？' }}
@@ -240,7 +285,7 @@ function line(a: number, b: number) {
         ...new Set([...topic.nodes.map((s) => s[2]), ...related(tab)]),
       ]"
       :key="n"
-      :href="home + 'reader/' + n + '/'"
+      :href="home + 'reader/' + n + '/' + travel"
       >{{ n }} · {{ chapters[n - 1][1 + l] }}</a
     >
   </div>

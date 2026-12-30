@@ -35,6 +35,7 @@ async function main() {
   const output = process.env.BUILD_DIR || 'dist';
   fs.cpSync(output, path.join(root, 'Agentic-RAG'), { recursive: true });
   const python = process.env.TEST_PYTHON || 'python3';
+  run(python, ['-I', 'public/field_lab.py']);
   const server = spawn(
     python,
     [
@@ -59,7 +60,7 @@ async function main() {
     const match = String(line).match(/port (\d+)/);
     if (!match) throw Error('Preview port unavailable');
     process.env.TEST_URL = 'http://127.0.0.1:' + match[1] + '/Agentic-RAG/';
-    for (const test of ['acceptance', 'regression', 'visual'])
+    for (const test of ['acceptance', 'regression', 'release', 'visual'])
       run(process.execPath, ['scripts/' + test + '.cjs']);
   } finally {
     server.kill();

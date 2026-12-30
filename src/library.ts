@@ -1,6 +1,9 @@
 import { computed, ref, onMounted, onUnmounted } from 'vue';
+import { tracks } from './data/book';
 import { papers } from './data/papers';
 import { topics } from './data/topics';
+export const noteLimit = 1_000_000;
+export const fileLimit = 32 * 1024 * 1024;
 const prefix = 'agentic-rag:v2:';
 const ids = Array.from({ length: 19 }, (_, i) => i + 1);
 const paperIds: string[] = [
@@ -9,11 +12,16 @@ const paperIds: string[] = [
 ];
 type Revision = { key: string; text: string };
 const obj = (x: unknown) => typeof x === 'object' && !!x && !Array.isArray(x);
-export function parseBackup(raw: string) {
+export function parseBackup(raw: string, recover = false) {
+  if (new Blob([raw]).size > fileLimit) throw Error('size');
   const b = JSON.parse(raw);
   const list = (a: unknown) =>
     Array.isArray(a) && a.every((x) => ids.includes(x));
-  const notes = (v: unknown) => typeof v === 'string' && v.length <= 1000000;
+  const notes = (v: unknown) => {
+    if (typeof v !== 'string') return false;
+    if (v.length > noteLimit && !recover) throw Error('length');
+    return true;
+  };
   if (
     !obj(b) ||
     (b.version === 1 &&
@@ -36,6 +44,36 @@ export function parseBackup(raw: string) {
         )))
   )
     throw Error('Invalid backup');
+  // v0.9 could join two valid drafts into one overlong note.
+  if (recover) {
+    b.variants ??= {};
+    for (const i of ids) {
+      const entries = [
+        ...new Set<string>(
+          [b.notes[i], ...(b.variants[i] || [])].filter(
+            (v) => typeof v === 'string',
+          ),
+        ),
+      ];
+      if (!entries.some((text) => text.length > noteLimit)) continue;
+      const versions = entries.flatMap((text) => {
+        if (text.length <= noteLimit) return [text];
+        const parts = text.split('\n\n');
+        if (
+          parts.length !== 2 ||
+          parts.some((t) => !t || t.length > noteLimit) ||
+          parts[0] === parts[1]
+        )
+          throw Error('length');
+        return parts;
+      });
+      b.notes[i] = versions[0];
+      b.variants[i] = [...new Set(versions)];
+    }
+    b.watched ??= [];
+    b.version = 2;
+    if (new Blob([JSON.stringify(b)]).size > fileLimit) throw Error('size');
+  }
   return b as {
     read: number[];
     stars: number[];
@@ -56,6 +94,13 @@ export function useLibrary(chapter: number) {
   const resumeTrack = computed(() =>
     Number(values.value['track:' + last.value] ?? -1),
   );
+  const dirty = ref(false),
+    outdated = ref(false),
+    exportError = ref(false);
+  function pendingChanged() {
+    dirty.value = pending.size > 0;
+    failed.value = dirty.value || badLegacy;
+  }
   let base = '',
     badLegacy = false;
   function load() {
@@ -96,8 +141,17 @@ export function useLibrary(chapter: number) {
         font = Number(next.size ?? desk?.size);
       last.value = ids.includes(resume) ? resume : 0;
       size.value = [16, 18, 20, 22, 24, 26].includes(font) ? font : 18;
-      if (chapter && !editing.value) adopt();
-      failed.value = pending.size > 0 || badLegacy;
+      if (chapter) {
+        const list = versions(chapter);
+        if (!editing.value) adopt();
+        else if (!list.some((r) => r.key === base && r.text === draft.value)) {
+          if (list.some((r) => r.text === draft.value)) {
+            base = list.find((r) => r.text === draft.value)!.key;
+            outdated.value = false;
+          } else outdated.value = true;
+        }
+      }
+      pendingChanged();
     } catch {
       failed.value = true;
     }
@@ -106,11 +160,12 @@ export function useLibrary(chapter: number) {
     if (v === null) delete values.value[k];
     else values.value[k] = v;
     pending.set(k, v);
+    dirty.value = true;
     try {
       if (v === null) localStorage.removeItem(prefix + k);
       else localStorage.setItem(prefix + k, v);
       pending.delete(k);
-      failed.value = pending.size > 0 || badLegacy;
+      pendingChanged();
       return true;
     } catch {
       failed.value = true;
@@ -118,6 +173,7 @@ export function useLibrary(chapter: number) {
     }
   }
   function retry() {
+    // Pending entries stay exportable until a write succeeds.
     for (const [k, v] of pending) change(k, v);
     load();
   }
@@ -143,6 +199,7 @@ export function useLibrary(chapter: number) {
       : [{ key: '', text: values.value['legacy:' + n] || '' }];
   }
   function adopt() {
+    outdated.value = false;
     const v = versions(chapter)[0];
     draft.value = v.text;
     base = v.key;
@@ -168,11 +225,15 @@ export function useLibrary(chapter: number) {
     return key;
   }
   function edit(text: string) {
+    if (text.length > noteLimit) return;
+    outdated.value = false;
     editing.value = true;
     draft.value = text;
     base = append(chapter, text, [base]);
   }
   function resolve(text: string) {
+    if (text.length > noteLimit) return;
+    outdated.value = false;
     const old = versions(chapter).map((v) => v.key);
     base = append(chapter, text, old);
     draft.value = text;
@@ -184,7 +245,11 @@ export function useLibrary(chapter: number) {
       read: read.value,
       stars: stars.value,
       watched: watched.value,
-      notes: notes.value,
+      notes: Object.fromEntries(
+        ids
+          .filter((i) => versions(i)[0].key || versions(i)[0].text)
+          .map((i) => [i, versions(i)[0].text]),
+      ),
       last: last.value,
       variants: Object.fromEntries(
         conflicts.value.map((n) => [n, versions(n).map((v) => v.text)]),
@@ -192,8 +257,29 @@ export function useLibrary(chapter: number) {
     };
   }
   function download() {
+    const data = backup();
+    if (outdated.value) {
+      const texts = new Set([
+        ...versions(chapter).map((v) => v.text),
+        draft.value,
+      ]);
+      data.variants[chapter] = Array.from(texts);
+    }
+    let raw = JSON.stringify(data);
+    exportError.value = false;
+    try {
+      parseBackup(raw);
+    } catch {
+      try {
+        raw = JSON.stringify(parseBackup(raw, true));
+        parseBackup(raw);
+      } catch {
+        exportError.value = true;
+        return;
+      }
+    }
     const url = URL.createObjectURL(
-      new Blob([JSON.stringify(backup(), null, 2)], {
+      new Blob([raw], {
         type: 'application/json',
       }),
     );
@@ -210,23 +296,79 @@ export function useLibrary(chapter: number) {
     for (const id of b.watched || []) change('watch:' + id, '1');
     for (const i of ids) {
       const incoming = new Set(
-        [b.notes[i], ...(b.variants?.[i] || [])].filter(Boolean),
+        [b.notes[i], ...(b.variants?.[i] ?? [])].filter(
+          (x): x is string => typeof x === 'string',
+        ),
       );
       if (!incoming.size) continue;
       const existing = versions(i);
-      if (existing[0].text && !existing[0].key) append(i, existing[0].text, []);
+      const empty =
+        existing.length === 1 && !existing[0].key && !existing[0].text;
+      if (!empty && !existing[0].key) append(i, existing[0].text, []);
       for (const v of incoming)
-        if (!existing.some((r) => r.text === v))
-          append(
-            i,
-            v,
-            existing.length === 1 && !existing[0].text ? [existing[0].key] : [],
-          );
+        if (empty || !existing.some((r) => r.text === v)) append(i, v, []);
     }
     if (!last.value && b.last) {
       change('last', String(b.last));
       last.value = b.last;
     }
+  }
+  const leave = ref<HTMLDialogElement>();
+  let destination = '',
+    confirmed = false;
+  function protect(href: string) {
+    if (!dirty.value && !outdated.value) return false;
+    const target = new URL(href, location.href);
+    if (
+      target.pathname === location.pathname &&
+      target.search === location.search &&
+      target.origin === location.origin &&
+      target.hash
+    )
+      return false;
+    destination = target.href;
+    leave.value?.showModal();
+    return true;
+  }
+  function checkLink(e: MouseEvent) {
+    if (
+      e.defaultPrevented ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.metaKey ||
+      e.altKey ||
+      e.button !== 0
+    )
+      return;
+    const a = e.target instanceof Element ? e.target.closest('a') : null;
+    if (
+      !a ||
+      a.target === '_blank' ||
+      a.hasAttribute('download') ||
+      !/^https?:$/.test(a.protocol)
+    )
+      return;
+    if (protect(a.href)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }
+  function unload(e: BeforeUnloadEvent) {
+    if (!confirmed && (dirty.value || outdated.value)) {
+      e.preventDefault();
+    }
+  }
+  function proceed(discard: boolean) {
+    if (!discard) {
+      retry();
+      if (dirty.value || outdated.value) return;
+    }
+    leave.value?.close();
+    confirmed = true;
+    location.assign(destination);
+    setTimeout(() => {
+      confirmed = false;
+    }, 500);
   }
   function sync(e: StorageEvent) {
     if (!e.key || e.key.startsWith(prefix)) load();
@@ -235,19 +377,37 @@ export function useLibrary(chapter: number) {
     load();
     if (chapter) {
       const track = new URLSearchParams(location.search).get('track');
-      change('track:' + chapter, track && /^[012]$/.test(track) ? track : '-1');
-      last.value = chapter;
-      change('last', String(chapter));
+      const from = Number(new URLSearchParams(location.search).get('from'));
+      const active =
+        track && /^[012]$/.test(track) ? tracks[Number(track)][4] : [];
+      if (!active.some((i) => i === from) || from === chapter) {
+        change(
+          'track:' + chapter,
+          active.some((i) => i === chapter) ? String(track) : '-1',
+        );
+        last.value = chapter;
+        change('last', String(chapter));
+      }
     }
+    document.addEventListener('click', checkLink, true);
+    window.addEventListener('beforeunload', unload);
     window.addEventListener('storage', sync);
     window.addEventListener('pageshow', load);
   });
   onUnmounted(() => {
+    document.removeEventListener('click', checkLink, true);
+    window.removeEventListener('beforeunload', unload);
     window.removeEventListener('storage', sync);
     window.removeEventListener('pageshow', load);
   });
   return {
     resumeTrack,
+    leave,
+    dirty,
+    protect,
+    proceed,
+    outdated,
+    exportError,
     read,
     stars,
     watched,

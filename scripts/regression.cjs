@@ -17,13 +17,11 @@ async function backup(p) {
   return JSON.parse(fs.readFileSync(await file.path(), 'utf8'));
 }
 const importFile = (p, s) =>
-  p
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'backup.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(s),
-    });
+  p.locator('input[type=file]').setInputFiles({
+    name: 'backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(s),
+  });
 async function run(b) {
   const errors = [],
     requests = [];
@@ -194,9 +192,12 @@ async function run(b) {
   await go(p, '');
   assert(!requests.some((x) => x.endsWith('cover.png')));
   assert(
-    (await p.locator('.book img').evaluate((img) => img.currentSrc)).includes(
-      '.webp',
-    ),
+    (
+      await p.locator('.book img').evaluate(async (img) => {
+        await img.decode();
+        return img.currentSrc;
+      })
+    ).includes('.webp'),
   );
   await p.keyboard.press('Control+k');
   for (const q of nums) {

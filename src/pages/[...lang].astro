@@ -1,6 +1,6 @@
 ---
 import Site from '../components/Site.vue'
-import {pages,root,labels} from '../data/site'
+import {pages,root,labels,rows} from '../data/site'
 import {chapters} from '../data/book'
 import '../style.css'
 import '../learning.css'
@@ -34,5 +34,9 @@ const article={'@context':'https://schema.org','@type':n?'Article':'CollectionPa
 <script type="application/ld+json" is:inline set:html={JSON.stringify(page?article:schema)}/>
 <script is:inline>try{document.documentElement.dataset.theme=localStorage.getItem('rag-theme')||'light'}catch{}</script>
 </head>
-<body><Site client:load en={en} base={base} page={page} n={n}/></body>
+<body><Site client:load en={en} base={base} page={page} n={n}/>{!page&&<noscript>
+<style is:inline>.toc,.filters,.progress,.search,.tools button,.book,.routes,.hamb,.band .row button{display:none!important}.fallback-index{display:block!important}</style>
+<section id="static-contents" class="wrap static-index"><h2>{en?'Contents and study guides':'完整目录与导读'}</h2>
+{chapters.map((c,i)=><details><summary>{i+1} · {c[en?2:1]} · P.{c[0]}</summary><a href={base+(en?'en/':'')+'reader/'+(i+1)+'/'}>{en?'Read guide':'阅读导读'} →</a><ol lang="zh-CN">{rows(i+1).map(([k,title,p])=><li id={'sec-'+k}>{k}　{title} · P.{p}</li>)}</ol></details>)}</section>
+</noscript>}</body>
 </html>
